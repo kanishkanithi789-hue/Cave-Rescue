@@ -306,36 +306,78 @@
       const { COLORS } = CONFIG;
       ctx.save();
 
-      // Backpack
-      const packX = p.facing > 0 ? p.x : p.x + p.w - 6;
+      // Subtle idle breathing bob
+      const bob = p.animState === "idle" ? Math.sin(time * 3.5) * 0.8 : 0;
+      const stride =
+        p.animState === "walk"
+          ? Math.sin(p.walkCycle) * 4.5
+          : p.animState === "climb"
+            ? Math.sin(p.walkCycle) * 2.5
+            : p.animState === "jump"
+              ? 2.5
+              : 0;
+      const armSwing =
+        p.animState === "walk"
+          ? -Math.sin(p.walkCycle) * 4
+          : p.animState === "jump"
+            ? -5
+            : p.animState === "climb"
+              ? Math.sin(p.walkCycle) * 4
+              : 0;
+
+      // Mirror around player center based on facing direction
+      ctx.translate(p.centerX, p.y + bob);
+      ctx.scale(p.facing, 1);
+
+      // Rescue backpack (behind character)
       ctx.fillStyle = "#334155";
-      ctx.fillRect(packX, p.y + 11, 6, 15);
+      ctx.fillRect(-12, 11, 7, 15);
+      ctx.fillStyle = "#ef4444";
+      ctx.fillRect(-10, 15, 3, 7);
 
-      // Torso
-      ctx.fillStyle = COLORS.playerSuit;
-      ctx.fillRect(p.x + 4, p.y + 10, 16, 16);
-
-      // Rescue vest stripe
-      ctx.fillStyle = COLORS.player;
-      ctx.fillRect(p.x + 4, p.y + 16, 16, 4);
-
-      // Legs
-      const stride = p.onGround && Math.abs(p.vx) > 5 ? Math.sin(p.walkCycle) * 3 : 0;
+      // Back leg
       ctx.fillStyle = "#0f172a";
-      ctx.fillRect(p.x + 5 + stride, p.y + 26, 6, 8);
-      ctx.fillRect(p.x + 13 - stride, p.y + 26, 6, 8);
+      ctx.fillRect(-5 - stride * 0.8, 25, 5, 9);
+
+      // Back arm
+      ctx.fillStyle = "#0284c7";
+      ctx.fillRect(-2 - armSwing * 0.6, 13, 5, 11);
+
+      // Torso (rescue suit)
+      ctx.fillStyle = COLORS.playerSuit;
+      ctx.fillRect(-7, 10, 14, 16);
+
+      // High-visibility rescue vest stripe
+      ctx.fillStyle = COLORS.player;
+      ctx.fillRect(-7, 16, 14, 4);
+
+      // Front leg
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(0 + stride * 0.8, 25, 5, 9);
+
+      // Front arm
+      ctx.fillStyle = "#38bdf8";
+      ctx.fillRect(2 + armSwing * 0.6, 13, 5, 11);
 
       // Helmet
       ctx.fillStyle = COLORS.player;
       ctx.beginPath();
-      ctx.arc(p.centerX, p.y + 8, 8, 0, Math.PI * 2);
+      ctx.arc(0, 7, 8, 0, Math.PI * 2);
       ctx.fill();
+      ctx.strokeStyle = "#78350f";
+      ctx.lineWidth = 1;
+      ctx.stroke();
 
-      // Headlamp
-      const lampX = p.facing > 0 ? p.centerX + 6 : p.centerX - 6;
+      // Visor / face
+      ctx.fillStyle = "#fde68a";
+      ctx.fillRect(2, 5, 6, 4);
+
+      // Headlamp housing & lens
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(4, 1, 5, 4);
       ctx.fillStyle = "#fef9c3";
       ctx.beginPath();
-      ctx.arc(lampX, p.y + 6, 3, 0, Math.PI * 2);
+      ctx.arc(9, 3, 2.5, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.restore();

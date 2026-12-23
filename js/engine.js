@@ -261,12 +261,26 @@
         p.vy = Math.min(CONFIG.MAX_FALL_SPEED, p.vy + CONFIG.GRAVITY * dt);
       }
 
+      // Jump buffering & coyote time for responsive platforming
+      if (this.input.consume("jump")) {
+        p.jumpBufferTimer = 0.1;
+      } else {
+        p.jumpBufferTimer = Math.max(0, p.jumpBufferTimer - dt);
+      }
+
+      if (p.onGround || p.onRope) {
+        p.coyoteTimer = 0.1;
+      } else {
+        p.coyoteTimer = Math.max(0, p.coyoteTimer - dt);
+      }
+
       // Jump
-      const wantsJump = this.input.consume("jump");
-      if (wantsJump && (p.onGround || p.onRope)) {
+      if (p.jumpBufferTimer > 0 && p.coyoteTimer > 0) {
         p.vy = CONFIG.PLAYER_JUMP_VELOCITY;
         p.onGround = false;
         p.onRope = false;
+        p.coyoteTimer = 0;
+        p.jumpBufferTimer = 0;
         this.sound.jump();
         this._spawnBurst(p.centerX, p.y + p.h, 5, "#94a3b8");
       }
@@ -302,6 +316,22 @@
             p.vy = 0;
           }
         }
+      }
+
+      // Hard single-screen canvas boundary clamp
+      p.x = Math.max(20, Math.min(CONFIG.CANVAS_WIDTH - 20 - p.w, p.x));
+      p.y = Math.max(24, Math.min(CONFIG.CANVAS_HEIGHT - 24 - p.h, p.y));
+
+      // Update animation state
+      if (p.onRope && Math.abs(p.vy) > 5) {
+        p.animState = "climb";
+        p.walkCycle += dt * 10;
+      } else if (!p.onGround) {
+        p.animState = p.vy < 0 ? "jump" : "fall";
+      } else if (Math.abs(p.vx) > 5) {
+        p.animState = "walk";
+      } else {
+        p.animState = "idle";
       }
     }
 

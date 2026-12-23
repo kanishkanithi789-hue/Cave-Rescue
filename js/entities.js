@@ -20,6 +20,9 @@
       this.flares = CONFIG.STARTING_FLARES;
       this.invulnTimer = 0;
       this.walkCycle = 0;
+      this.animState = "idle"; // "idle" | "walk" | "jump" | "fall" | "climb"
+      this.coyoteTimer = 0;
+      this.jumpBufferTimer = 0;
     }
 
     get centerX() {
