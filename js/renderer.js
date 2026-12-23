@@ -672,6 +672,53 @@
       // Bottom-left equipment slot bar
       this._drawEquipmentBar(ctx, state.player);
 
+      // Bottom-right dynamic multi-step objective indicator
+      this._drawObjectiveIndicator(ctx, state);
+
+      ctx.restore();
+    }
+
+    _drawObjectiveIndicator(ctx, state) {
+      const doors = state.level.doors || [];
+      const lockedDoor = doors.find((d) => !d.open);
+      const hiddenEx = state.explorers.find((e) => e.state !== "rescued" && !e.revealed);
+      const injuredEx = state.explorers.find((e) => e.state !== "rescued" && e.revealed && e.injured);
+      const waitingEx = state.explorers.find((e) => e.state === "trapped" || e.state === "waiting");
+      const followingEx = state.explorers.find((e) => e.state === "following");
+
+      let text = "ALL CLEAR";
+      let color = "#2dd4bf";
+      if (lockedDoor) {
+        text = "OBJECTIVE: ACTIVATE SWITCHES";
+        color = "#f59e0b";
+      } else if (hiddenEx) {
+        text = "OBJECTIVE: SCAN WITH LAMP [4]+[E]";
+        color = "#38bdf8";
+      } else if (injuredEx) {
+        text = `OBJECTIVE: TREAT ${injuredEx.name.toUpperCase()} [3]+[E]`;
+        color = "#fb7185";
+      } else if (waitingEx) {
+        text = `OBJECTIVE: REACH ${waitingEx.name.toUpperCase()}`;
+        color = "#fbbf24";
+      } else if (followingEx) {
+        text = "OBJECTIVE: ESCORT TO EXIT!";
+        color = "#4ade80";
+      }
+
+      ctx.save();
+      ctx.fillStyle = "rgba(10, 14, 22, 0.82)";
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(this.width - 252, this.height - 46, 238, 30, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = color;
+      ctx.font = "bold 10px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, this.width - 133, this.height - 31);
       ctx.restore();
     }
 
