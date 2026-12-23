@@ -285,26 +285,47 @@
     }
 
     /**
-     * Draw climbable rescue ropes with rungs.
+     * Draw climbable rescue ropes and twin-rail ladders with rungs.
      */
     drawRopes(ctx, ropes) {
       ctx.save();
       for (const r of ropes) {
-        ctx.strokeStyle = CONFIG.COLORS.rope;
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(r.x, r.y);
-        ctx.lineTo(r.x, r.y + r.h);
-        ctx.stroke();
+        if (r.kind === "ladder") {
+          // Twin-rail rescue ladder
+          ctx.strokeStyle = "#e6c387";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(r.x - 6, r.y);
+          ctx.lineTo(r.x - 6, r.y + r.h);
+          ctx.moveTo(r.x + 6, r.y);
+          ctx.lineTo(r.x + 6, r.y + r.h);
+          ctx.stroke();
 
-        // Anchor piton at top
-        ctx.fillStyle = "#cbd5e1";
-        ctx.fillRect(r.x - 5, r.y - 2, 10, 5);
+          ctx.lineWidth = 2;
+          for (let y = r.y + 10; y < r.y + r.h - 4; y += 16) {
+            ctx.beginPath();
+            ctx.moveTo(r.x - 6, y);
+            ctx.lineTo(r.x + 6, y);
+            ctx.stroke();
+          }
+        } else {
+          // Standard rescue rope
+          ctx.strokeStyle = CONFIG.COLORS.rope;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(r.x, r.y);
+          ctx.lineTo(r.x, r.y + r.h);
+          ctx.stroke();
 
-        // Rope knots / rungs
-        ctx.fillStyle = "#e6c387";
-        for (let y = r.y + 14; y < r.y + r.h; y += 22) {
-          ctx.fillRect(r.x - 4, y, 8, 3);
+          // Anchor piton at top
+          ctx.fillStyle = "#cbd5e1";
+          ctx.fillRect(r.x - 5, r.y - 2, 10, 5);
+
+          // Rope knots / rungs
+          ctx.fillStyle = "#e6c387";
+          for (let y = r.y + 14; y < r.y + r.h; y += 22) {
+            ctx.fillRect(r.x - 4, y, 8, 3);
+          }
         }
       }
       ctx.restore();

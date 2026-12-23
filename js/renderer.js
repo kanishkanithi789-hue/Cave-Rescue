@@ -34,10 +34,12 @@
         this._drawEquipment(ctx, state.equipment, state.time);
         this._drawExplorers(ctx, state.explorers, state.time);
         this._drawFlares(ctx, state.flares, state.time);
+        this._drawPlacementPreview(ctx, state.placementPreview, state.mode);
         this._drawPlayer(ctx, state.player, state.time);
         this._drawParticles(ctx, state.particles);
         this._drawLighting(ctx, state);
         this._drawHUD(ctx, state);
+        this._drawFeedbackToast(ctx, state.feedback);
       }
 
       // Overlay screens
@@ -431,6 +433,47 @@
         ctx.fillStyle = pt.color;
         ctx.fillRect(pt.x, pt.y, pt.size, pt.size);
       }
+      ctx.restore();
+    }
+
+    _drawPlacementPreview(ctx, preview, mode) {
+      if (mode !== "playing" || !preview || preview.type === "kit") return;
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = preview.valid
+        ? "rgba(45, 212, 191, 0.75)"
+        : "rgba(239, 68, 68, 0.5)";
+
+      if (preview.type === "ladder") {
+        ctx.strokeRect(preview.x - 6, preview.y, 12, preview.h);
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(preview.x, preview.y);
+        ctx.lineTo(preview.x, preview.y + preview.h);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    _drawFeedbackToast(ctx, feedback) {
+      if (!feedback) return;
+      const alpha = Math.min(1, feedback.life / 0.45);
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = "rgba(10, 14, 22, 0.85)";
+      ctx.strokeStyle = feedback.color;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(this.width / 2 - 110, 48, 220, 26, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = feedback.color;
+      ctx.font = "bold 11px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(feedback.text, this.width / 2, 61);
       ctx.restore();
     }
 

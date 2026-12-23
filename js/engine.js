@@ -51,6 +51,8 @@
         lastTimeBonus: 0,
         time: 0,
         gameOverReason: "",
+        placementPreview: null,
+        feedback: null, // { text, color, life, maxLife }
       };
 
       this._loop = this._loop.bind(this);
@@ -213,6 +215,11 @@
       }
 
       this._updatePlayer(dt);
+      this.state.placementPreview = this._computePlacementPreview();
+      if (this.state.feedback) {
+        this.state.feedback.life -= dt;
+        if (this.state.feedback.life <= 0) this.state.feedback = null;
+      }
       this._updateExplorers(dt);
       this._updateEquipment();
       this._updateHazards(dt);
@@ -396,35 +403,78 @@
       }
     }
 
-    _useSelectedEquipment() {
+    _showFeedback(text, color = "#2dd4bf") {
+      this.state.feedback = { text, color, life: 1.25, maxLife: 1.25 };
+    }
+
+    _computePlacementPreview() {
       const s = this.state;
       const p = s.player;
       const slot = p.selectedSlot;
 
-      if (!p.inventory[slot] || p.inventory[slot] <= 0) return;
+      if (slot === "kit") {
+        return {
+          type: "kit",
+          valid: p.inventory.kit > 0 && p.health < p.maxHealth,
+        };
+      }
+
+      const qty = p.inventory[slot] || 0;
+      const x = Math.round(p.centerX);
+      const startY = slot === "ladder" ? Math.round(p.centerY - 36) : Math.round(p.centerY);
+      const maxEnd = slot === "ladder" ? p.centerY + 105 : p.centerY + 135;
+
+      // Stop cleanly at the first platform/floor below the player's feet
+      let endY = Math.min(476, maxEnd);
+      for (const plat of s.level.platforms) {
+        if (plat.y >= p.y + p.h - 2 && x >= plat.x && x <= plat.x + plat.w) {
+          endY = Math.min(endY, plat.y);
+        }
+      }
+
+      const h = Math.round(endY - startY);
+      const tooClose = s.level.ropes.some(
+        (r) => Math.abs(r.x - x) < 18 && startY < r.y + r.h && endY > r.y
+      );
+      const valid = qty > 0 && h >= 28 && !tooClose;
+
+      return { type: slot, x, y: startY, h: Math.max(24, h), valid };
+    }
+
+    _useSelectedEquipment() {
+      const s = this.state;
+      const p = s.player;
+      const preview = this._computePlacementPreview();
+      const slot = preview.type;
+
+      if (!p.inventory[slot] || p.inventory[slot] <= 0) {
+        this._showFeedback(`NO ${slot.toUpperCase()} LEFT`, "#ef4444");
+        return;
+      }
+
+      if (!preview.valid) {
+        this._showFeedback("CANNOT DEPLOY HERE", "#ef4444");
+        return;
+      }
 
       if (slot === "rope") {
-        // Deploy a climbable rope downward from the player's position
-        const maxLen = Math.min(130, 476 - p.centerY);
-        if (maxLen < 24) return;
-        s.level.ropes.push({ x: Math.round(p.centerX), y: Math.round(p.centerY), h: Math.round(maxLen) });
+        s.level.ropes.push({ kind: "rope", x: preview.x, y: preview.y, h: preview.h });
         p.inventory.rope -= 1;
         this.sound.pickup();
-        this._spawnBurst(p.centerX, p.centerY, 8, "#c99b56");
+        this._spawnBurst(preview.x, preview.y, 10, "#c99b56");
+        this._showFeedback("ROPE DEPLOYED!", "#c99b56");
       } else if (slot === "ladder") {
-        // Place a sturdy vertical ladder climbable up/down from player
-        const maxLen = Math.min(100, 476 - p.centerY);
-        if (maxLen < 24) return;
-        s.level.ropes.push({ x: Math.round(p.centerX), y: Math.round(p.centerY - 40), h: Math.round(maxLen + 40) });
+        s.level.ropes.push({ kind: "ladder", x: preview.x, y: preview.y, h: preview.h });
         p.inventory.ladder -= 1;
         this.sound.pickup();
-        this._spawnBurst(p.centerX, p.centerY, 8, "#e6c387");
+        this._spawnBurst(preview.x, preview.y + 18, 10, "#e6c387");
+        this._showFeedback("LADDER PLACED!", "#e6c387");
       } else if (slot === "kit") {
-        if (p.health >= p.maxHealth) return;
         p.health = Math.min(p.maxHealth, p.health + 35);
         p.inventory.kit -= 1;
         this.sound.rescue();
         this._spawnBurst(p.centerX, p.centerY, 12, "#22c55e");
+        this._showFeedback("RESCUE KIT USED (+35 HP)", "#22c55e");
       }
     }
 
