@@ -27,6 +27,8 @@
       this.interactionTimer = 0;
       this.interactionKind = null;
       this.flashlightOn = false;
+      this.flashlightBattery = 100; // % (unlimited in Level 1, drains in Level 2)
+      this.strictResources = false;
 
       // Rescue equipment inventory
       this.selectedSlot = "rope";

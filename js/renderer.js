@@ -684,8 +684,12 @@
         {
           key: "4",
           id: "flashlight",
-          label: player.flashlightOn ? "LAMP ON" : "LAMP",
-          color: "#38bdf8",
+          label: player.strictResources
+            ? `LMP ${Math.ceil(player.flashlightBattery)}%`
+            : player.flashlightOn
+              ? "LAMP ON"
+              : "LAMP",
+          color: player.strictResources && player.flashlightBattery <= 20 ? "#ef4444" : "#38bdf8",
           qty: player.inventory.flashlight,
         },
       ];

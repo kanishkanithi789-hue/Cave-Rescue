@@ -147,6 +147,18 @@
         ),
       });
       this.state.player = new Player(def.spawn.x, def.spawn.y);
+      const isLevel2 = String(def.id || "").startsWith("2-");
+      if (isLevel2) {
+        this.state.player.strictResources = true;
+        this.state.player.inventory = {
+          rope: 1,
+          ladder: 1,
+          kit: 1,
+          flashlight: 1,
+        };
+        this.state.player.flashlightBattery = 100;
+        this.state.player.flares = 1;
+      }
       this.state.explorers = def.explorers.map(
         (e) => new TrappedExplorer(e.x, e.y, e.name, e)
       );
@@ -247,6 +259,15 @@
 
       this._updateMovingPlatforms(dt);
       this._updatePlayer(dt);
+      if (s.player.strictResources && s.player.flashlightOn) {
+        s.player.flashlightBattery = Math.max(0, s.player.flashlightBattery - dt * 4.5);
+        if (s.player.flashlightBattery <= 0) {
+          s.player.flashlightOn = false;
+          s.player.inventory.flashlight = 0;
+          this.sound.hurt();
+          this._showFeedback("FLASHLIGHT BATTERY DEPLETED!", "#ef4444");
+        }
+      }
       this._updateSwitches();
       this._updateDoorAnimations(dt);
       this._updateFlashlightDiscoveries();
@@ -751,8 +772,8 @@
       const slot = p.selectedSlot;
 
       if (slot === "flashlight") {
-        if (p.inventory.flashlight <= 0) {
-          this._showFeedback("NO FLASHLIGHT", "#ef4444");
+        if (p.inventory.flashlight <= 0 || (p.strictResources && p.flashlightBattery <= 0)) {
+          this._showFeedback("FLASHLIGHT DEPLETED!", "#ef4444");
           return;
         }
         p.flashlightOn = !p.flashlightOn;
