@@ -1,0 +1,490 @@
+(function (global) {
+  "use strict";
+
+  const CR = (global.CaveRescue = global.CaveRescue || {});
+  const {
+    CONFIG,
+    InputManager,
+    SoundManager,
+    Player,
+    TrappedExplorer,
+    Equipment,
+    Hazard,
+    FlareLight,
+    Particle,
+    LEVELS,
+    Renderer,
+  } = CR;
+
+  function rectsOverlap(a, b) {
+    return (
+      a.x < b.x + b.w &&
+      a.x + a.w > b.x &&
+      a.y < b.y + b.h &&
+      a.y + a.h > b.y
+    );
+  }
+
+  class GameEngine {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.renderer = new Renderer(canvas);
+      this.input = new InputManager();
+      this.sound = new SoundManager();
+
+      this.rafId = null;
+      this.lastTimestamp = 0;
+
+      this.state = {
+        mode: "menu", // "menu" | "playing" | "paused" | "level_complete" | "victory" | "game_over"
+        levelIndex: 0,
+        level: null,
+        player: null,
+        explorers: [],
+        equipment: [],
+        hazards: [],
+        flares: [],
+        particles: [],
+        score: 0,
+        levelStartScore: 0,
+        timeRemaining: 0,
+        lastTimeBonus: 0,
+        time: 0,
+        gameOverReason: "",
+      };
+
+      this._loop = this._loop.bind(this);
+      this._loadLevel(0, true);
+      this.state.mode = "menu";
+    }
+
+    start() {
+      this.input.attach();
+      this.lastTimestamp = performance.now();
+      this.rafId = requestAnimationFrame(this._loop);
+    }
+
+    destroy() {
+      if (this.rafId !== null) {
+        cancelAnimationFrame(this.rafId);
+        this.rafId = null;
+      }
+      this.input.detach();
+    }
+
+    startGame() {
+      this.state.score = 0;
+      this._loadLevel(0, true);
+      this.state.mode = "playing";
+      this.input.clearJustPressed();
+    }
+
+    togglePause() {
+      if (this.state.mode === "playing") {
+        this.state.mode = "paused";
+      } else if (this.state.mode === "paused") {
+        this.state.mode = "playing";
+      }
+    }
+
+    restartLevel() {
+      if (this.state.mode === "menu") return;
+      this.state.score = this.state.levelStartScore;
+      this._loadLevel(this.state.levelIndex, false);
+      this.state.mode = "playing";
+      this.input.clearJustPressed();
+    }
+
+    toggleMute() {
+      return this.sound.toggle();
+    }
+
+    handleCanvasClick() {
+      if (this.state.mode === "menu" || this.state.mode === "victory") {
+        this.startGame();
+      } else if (this.state.mode === "level_complete") {
+        this._advanceLevel();
+      } else if (this.state.mode === "game_over") {
+        this.restartLevel();
+      }
+    }
+
+    _loadLevel(index, resetScore) {
+      const def = LEVELS[index];
+      this.state.levelIndex = index;
+      this.state.level = def;
+      this.state.player = new Player(def.spawn.x, def.spawn.y);
+      this.state.explorers = def.explorers.map(
+        (e) => new TrappedExplorer(e.x, e.y, e.name)
+      );
+      this.state.equipment = def.equipment.map(
+        (item) => new Equipment(item.x, item.y, item.type)
+      );
+      this.state.hazards = def.hazards.map((h) => new Hazard(h));
+      this.state.flares = [];
+      this.state.particles = [];
+      this.state.timeRemaining = def.timeLimit;
+      this.state.lastTimeBonus = 0;
+      this.state.gameOverReason = "";
+      if (resetScore) {
+        this.state.score = 0;
+      }
+      this.state.levelStartScore = this.state.score;
+    }
+
+    _advanceLevel() {
+      const next = this.state.levelIndex + 1;
+      if (next < LEVELS.length) {
+        this._loadLevel(next, false);
+        this.state.mode = "playing";
+      } else {
+        this.state.mode = "victory";
+      }
+      this.input.clearJustPressed();
+    }
+
+    _loop(timestamp) {
+      const rawDt = (timestamp - this.lastTimestamp) / 1000;
+      this.lastTimestamp = timestamp;
+      const dt = Math.min(Math.max(rawDt, 0), CONFIG.MAX_DT);
+
+      this._update(dt);
+      this.renderer.render(this.state);
+
+      this.rafId = requestAnimationFrame(this._loop);
+    }
+
+    _update(dt) {
+      const s = this.state;
+      s.time += dt;
+
+      if (this.input.consume("mute")) {
+        const on = this.sound.toggle();
+        const btn = document.getElementById("btn-mute");
+        if (btn) btn.textContent = on ? "SFX: ON" : "SFX: OFF";
+      }
+
+      if (s.mode === "menu") {
+        if (this.input.consume("start")) {
+          this.startGame();
+        }
+        return;
+      }
+
+      if (s.mode === "level_complete") {
+        if (this.input.consume("start")) {
+          this._advanceLevel();
+        }
+        return;
+      }
+
+      if (s.mode === "victory") {
+        if (this.input.consume("start")) {
+          this.startGame();
+        }
+        return;
+      }
+
+      if (s.mode === "game_over") {
+        if (this.input.consume("start") || this.input.consume("restart")) {
+          this.restartLevel();
+        }
+        return;
+      }
+
+      if (this.input.consume("pause")) {
+        this.togglePause();
+        return;
+      }
+
+      if (this.input.consume("restart")) {
+        this.restartLevel();
+        return;
+      }
+
+      if (s.mode !== "playing") return;
+
+      // Countdown timer
+      s.timeRemaining -= dt;
+      if (s.timeRemaining <= 0) {
+        s.timeRemaining = 0;
+        this._triggerGameOver("Time expired before all explorers were extracted.");
+        return;
+      }
+
+      this._updatePlayer(dt);
+      this._updateExplorers(dt);
+      this._updateEquipment();
+      this._updateHazards(dt);
+      this._updateFlares(dt);
+      this._updateParticles(dt);
+    }
+
+    _updatePlayer(dt) {
+      const s = this.state;
+      const p = s.player;
+      const keys = this.input.keys;
+
+      if (p.invulnTimer > 0) {
+        p.invulnTimer = Math.max(0, p.invulnTimer - dt);
+      }
+
+      // Check rope overlap
+      const ropeHitbox = { x: p.x + 6, y: p.y + 4, w: p.w - 12, h: p.h - 4 };
+      const activeRope = s.level.ropes.find((r) =>
+        rectsOverlap(ropeHitbox, { x: r.x - 8, y: r.y, w: 16, h: r.h })
+      );
+
+      if (activeRope && (keys.up || keys.down)) {
+        p.onRope = true;
+      } else if (!activeRope) {
+        p.onRope = false;
+      }
+
+      // Horizontal movement
+      let moveDir = 0;
+      if (keys.left) moveDir -= 1;
+      if (keys.right) moveDir += 1;
+
+      p.vx = moveDir * CONFIG.PLAYER_SPEED;
+      if (moveDir !== 0) {
+        p.facing = moveDir;
+        p.walkCycle += dt * 14;
+      }
+
+      // Vertical movement
+      if (p.onRope) {
+        p.vy = 0;
+        if (keys.up) p.vy = -CONFIG.PLAYER_CLIMB_SPEED;
+        if (keys.down) p.vy = CONFIG.PLAYER_CLIMB_SPEED;
+      } else {
+        p.vy = Math.min(CONFIG.MAX_FALL_SPEED, p.vy + CONFIG.GRAVITY * dt);
+      }
+
+      // Jump
+      const wantsJump = this.input.consume("jump");
+      if (wantsJump && (p.onGround || p.onRope)) {
+        p.vy = CONFIG.PLAYER_JUMP_VELOCITY;
+        p.onGround = false;
+        p.onRope = false;
+        this.sound.jump();
+        this._spawnBurst(p.centerX, p.y + p.h, 5, "#94a3b8");
+      }
+
+      // Drop flare
+      if (this.input.consume("flare") && p.flares > 0) {
+        p.flares -= 1;
+        s.flares.push(new FlareLight(p.centerX, p.y + p.h));
+        this.sound.flare();
+        this._spawnBurst(p.centerX, p.y + p.h - 4, 10, "#fb923c");
+      }
+
+      // Move X + resolve horizontal collisions
+      p.x += p.vx * dt;
+      for (const plat of s.level.platforms) {
+        if (rectsOverlap(p, plat)) {
+          if (p.vx > 0) p.x = plat.x - p.w;
+          else if (p.vx < 0) p.x = plat.x + plat.w;
+        }
+      }
+
+      // Move Y + resolve vertical collisions
+      p.y += p.vy * dt;
+      p.onGround = false;
+      for (const plat of s.level.platforms) {
+        if (rectsOverlap(p, plat)) {
+          if (p.vy > 0) {
+            p.y = plat.y - p.h;
+            p.vy = 0;
+            p.onGround = true;
+          } else if (p.vy < 0) {
+            p.y = plat.y + plat.h;
+            p.vy = 0;
+          }
+        }
+      }
+    }
+
+    _updateExplorers(dt) {
+      const s = this.state;
+      const p = s.player;
+      let followIndex = 0;
+
+      for (const ex of s.explorers) {
+        if (ex.state === "rescued") continue;
+
+        if (ex.state === "trapped" && rectsOverlap(p, ex)) {
+          ex.state = "following";
+          s.score += CONFIG.SCORE_EXPLORER_PICKUP;
+          this.sound.pickup();
+          this._spawnBurst(ex.centerX, ex.centerY, 12, "#4ade80");
+        }
+
+        if (ex.state === "following") {
+          followIndex += 1;
+          const targetX = p.x - p.facing * (followIndex * 24);
+          const targetY = p.y + (p.h - ex.h);
+          const lerp = Math.min(1, dt * 8);
+          ex.x += (targetX - ex.x) * lerp;
+          ex.y += (targetY - ex.y) * lerp;
+
+          if (rectsOverlap(ex, s.level.extraction) || rectsOverlap(p, s.level.extraction)) {
+            ex.state = "rescued";
+            s.score += CONFIG.SCORE_EXPLORER_RESCUE;
+            this.sound.rescue();
+            this._spawnBurst(
+              s.level.extraction.x + s.level.extraction.w / 2,
+              s.level.extraction.y + s.level.extraction.h / 2,
+              18,
+              "#2dd4bf"
+            );
+          }
+        }
+      }
+
+      // Check level completion
+      const allRescued = s.explorers.every((e) => e.state === "rescued");
+      if (allRescued) {
+        const bonus = Math.round(s.timeRemaining) * CONFIG.SCORE_TIME_BONUS_PER_SEC;
+        s.lastTimeBonus = bonus;
+        s.score += bonus;
+        this.sound.levelComplete();
+        s.mode =
+          s.levelIndex + 1 < LEVELS.length ? "level_complete" : "victory";
+      }
+    }
+
+    _updateEquipment() {
+      const s = this.state;
+      const p = s.player;
+
+      for (const item of s.equipment) {
+        if (item.collected) continue;
+        if (rectsOverlap(p, item)) {
+          item.collected = true;
+          s.score += CONFIG.SCORE_EQUIPMENT;
+          this.sound.pickup();
+
+          if (item.type === "medkit") {
+            p.health = Math.min(p.maxHealth, p.health + 35);
+            this._spawnBurst(item.x + 10, item.y + 10, 10, "#22c55e");
+          } else if (item.type === "flare") {
+            p.flares += 2;
+            this._spawnBurst(item.x + 10, item.y + 10, 10, "#fb923c");
+          } else if (item.type === "oxygen") {
+            s.timeRemaining += 15;
+            this._spawnBurst(item.x + 10, item.y + 10, 10, "#38bdf8");
+          }
+        }
+      }
+    }
+
+    _updateHazards(dt) {
+      const s = this.state;
+      const p = s.player;
+
+      for (const h of s.hazards) {
+        if (h.type === "falling_rock") {
+          if (h.state === "idle") {
+            const dx = Math.abs(p.centerX - (h.x + h.w / 2));
+            if (dx < h.triggerDistance && p.y > h.y) {
+              h.state = "shaking";
+              h.timer = 0.45;
+            }
+          } else if (h.state === "shaking") {
+            h.timer -= dt;
+            if (h.timer <= 0) {
+              h.state = "falling";
+              h.vy = 60;
+            }
+          } else if (h.state === "falling") {
+            h.vy += CONFIG.GRAVITY * 0.9 * dt;
+            h.y += h.vy * dt;
+
+            // Reset when hitting floor
+            if (h.y + h.h >= 476) {
+              this._spawnBurst(h.x + h.w / 2, 474, 8, "#9ca3af");
+              h.state = "cooldown";
+              h.timer = 2.0;
+              h.y = h.originY;
+              h.vy = 0;
+            }
+          } else if (h.state === "cooldown") {
+            h.timer -= dt;
+            if (h.timer <= 0) {
+              h.state = "idle";
+            }
+          }
+        }
+
+        // Player damage collision
+        if (h.state !== "cooldown" && rectsOverlap(p, h)) {
+          this._damagePlayer(h.damage);
+        }
+      }
+    }
+
+    _damagePlayer(amount) {
+      const p = this.state.player;
+      if (p.invulnTimer > 0) return;
+
+      p.health = Math.max(0, p.health - amount);
+      p.invulnTimer = CONFIG.INVULN_DURATION;
+      p.vy = -210;
+      this.sound.hurt();
+      this._spawnBurst(p.centerX, p.centerY, 12, "#ef4444");
+
+      if (p.health <= 0) {
+        this._triggerGameOver("The rescuer was critically injured.");
+      }
+    }
+
+    _updateFlares(dt) {
+      this.state.flares = this.state.flares.filter((fl) => {
+        fl.life -= dt;
+        return fl.life > 0;
+      });
+    }
+
+    _updateParticles(dt) {
+      const list = this.state.particles;
+      for (let i = list.length - 1; i >= 0; i--) {
+        const pt = list[i];
+        pt.life -= dt;
+        if (pt.life <= 0) {
+          list.splice(i, 1);
+          continue;
+        }
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.vy += 260 * dt;
+      }
+    }
+
+    _spawnBurst(x, y, count, color) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 40 + Math.random() * 140;
+        this.state.particles.push(
+          new Particle(
+            x,
+            y,
+            Math.cos(angle) * speed,
+            Math.sin(angle) * speed - 40,
+            0.35 + Math.random() * 0.35,
+            2 + Math.random() * 3,
+            color
+          )
+        );
+      }
+    }
+
+    _triggerGameOver(reason) {
+      this.state.gameOverReason = reason;
+      this.state.mode = "game_over";
+      this.sound.gameOver();
+    }
+  }
+
+  CR.GameEngine = GameEngine;
+})(window);

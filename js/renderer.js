@@ -1,0 +1,562 @@
+(function (global) {
+  "use strict";
+
+  const CR = (global.CaveRescue = global.CaveRescue || {});
+  const { CONFIG } = CR;
+
+  class Renderer {
+    constructor(canvas) {
+      this.canvas = canvas;
+      this.ctx = canvas.getContext("2d");
+      this.width = CONFIG.CANVAS_WIDTH;
+      this.height = CONFIG.CANVAS_HEIGHT;
+
+      // Offscreen lighting layer for smooth darkness + flashlight/flare cutout
+      this.lightCanvas = document.createElement("canvas");
+      this.lightCanvas.width = this.width;
+      this.lightCanvas.height = this.height;
+      this.lightCtx = this.lightCanvas.getContext("2d");
+
+      // Ambient background crystals/stalactites generated once
+      this.bgColumns = [
+        { x: 95, w: 34, h: 140 },
+        { x: 240, w: 48, h: 190 },
+        { x: 420, w: 38, h: 120 },
+        { x: 580, w: 54, h: 200 },
+        { x: 720, w: 32, h: 150 },
+      ];
+    }
+
+    render(state) {
+      const ctx = this.ctx;
+      const { COLORS } = CONFIG;
+
+      // 1. Background cave gradient
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, this.height);
+      bgGrad.addColorStop(0, COLORS.bgTop);
+      bgGrad.addColorStop(1, COLORS.bgBottom);
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, this.width, this.height);
+
+      this._drawBackgroundDepth(ctx, state.time);
+
+      if (state.level) {
+        this._drawExtractionZone(ctx, state.level.extraction, state.time);
+        this._drawRopes(ctx, state.level.ropes);
+        this._drawPlatforms(ctx, state.level.platforms);
+        this._drawHazards(ctx, state.hazards, state.time);
+        this._drawEquipment(ctx, state.equipment, state.time);
+        this._drawExplorers(ctx, state.explorers, state.time);
+        this._drawFlares(ctx, state.flares, state.time);
+        this._drawPlayer(ctx, state.player, state.time);
+        this._drawParticles(ctx, state.particles);
+        this._drawLighting(ctx, state);
+        this._drawHUD(ctx, state);
+      }
+
+      // Overlay screens
+      if (state.mode === "menu") {
+        this._drawMenuOverlay(ctx, state);
+      } else if (state.mode === "paused") {
+        this._drawOverlayCard(
+          ctx,
+          "PAUSED",
+          "Press P / Esc to resume or R to restart level",
+          COLORS.amber
+        );
+      } else if (state.mode === "level_complete") {
+        this._drawOverlayCard(
+          ctx,
+          `LEVEL ${state.level.id} CLEARED!`,
+          `Time Bonus: +${state.lastTimeBonus}  |  Score: ${state.score}`,
+          COLORS.teal,
+          "Press Enter or Space for Next Level"
+        );
+      } else if (state.mode === "victory") {
+        this._drawOverlayCard(
+          ctx,
+          "MISSION COMPLETE",
+          `All explorers rescued! Final Score: ${state.score}`,
+          COLORS.teal,
+          "Press Enter or Space to Play Again"
+        );
+      } else if (state.mode === "game_over") {
+        this._drawOverlayCard(
+          ctx,
+          "RESCUE FAILED",
+          state.gameOverReason || "Try again!",
+          COLORS.danger,
+          "Press Enter, Space, or R to Retry"
+        );
+      }
+    }
+
+    _drawBackgroundDepth(ctx, time) {
+      ctx.save();
+      ctx.fillStyle = "rgba(30, 41, 59, 0.25)";
+      for (const col of this.bgColumns) {
+        ctx.beginPath();
+        ctx.moveTo(col.x, 0);
+        ctx.lineTo(col.x + col.w, 0);
+        ctx.lineTo(col.x + col.w * 0.78, col.h);
+        ctx.lineTo(col.x + col.w * 0.22, col.h + 18);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // Subtle glowing cave crystals
+      const pulse = 0.5 + 0.5 * Math.sin(time * 2.1);
+      ctx.fillStyle = `rgba(45, 212, 191, ${0.14 + pulse * 0.1})`;
+      const crystals = [
+        [140, 290],
+        [490, 140],
+        [695, 340],
+        [330, 460],
+      ];
+      for (const [cx, cy] of crystals) {
+        ctx.beginPath();
+        ctx.arc(cx, cy, 4 + pulse * 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _drawExtractionZone(ctx, ex, time) {
+      const pulse = 0.5 + 0.5 * Math.sin(time * 3.5);
+      ctx.save();
+      ctx.fillStyle = `rgba(45, 212, 191, ${0.1 + pulse * 0.12})`;
+      ctx.strokeStyle = `rgba(45, 212, 191, ${0.55 + pulse * 0.35})`;
+      ctx.lineWidth = 2;
+      ctx.fillRect(ex.x, ex.y, ex.w, ex.h);
+      ctx.strokeRect(ex.x, ex.y, ex.w, ex.h);
+
+      // Upward extraction chevron
+      const midX = ex.x + ex.w / 2;
+      const baseY = ex.y + ex.h - 14;
+      ctx.beginPath();
+      ctx.moveTo(midX - 10, baseY);
+      ctx.lineTo(midX, baseY - 12);
+      ctx.lineTo(midX + 10, baseY);
+      ctx.stroke();
+
+      ctx.fillStyle = "#99f6e4";
+      ctx.font = "bold 9px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("EXIT", midX, ex.y + 14);
+      ctx.restore();
+    }
+
+    _drawPlatforms(ctx, platforms) {
+      const { COLORS } = CONFIG;
+      ctx.save();
+      for (const p of platforms) {
+        ctx.fillStyle = COLORS.rockFill;
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+
+        // Top highlight rim
+        ctx.fillStyle = COLORS.rockEdge;
+        ctx.fillRect(p.x, p.y, p.w, 4);
+
+        // Bottom shadow edge
+        ctx.fillStyle = COLORS.rockShadow;
+        ctx.fillRect(p.x, p.y + p.h - 4, p.w, 4);
+      }
+      ctx.restore();
+    }
+
+    _drawRopes(ctx, ropes) {
+      const { COLORS } = CONFIG;
+      ctx.save();
+      for (const r of ropes) {
+        ctx.strokeStyle = COLORS.rope;
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(r.x, r.y);
+        ctx.lineTo(r.x, r.y + r.h);
+        ctx.stroke();
+
+        // Rope knots / rungs
+        ctx.fillStyle = "#e6c387";
+        for (let y = r.y + 12; y < r.y + r.h; y += 22) {
+          ctx.fillRect(r.x - 4, y, 8, 3);
+        }
+      }
+      ctx.restore();
+    }
+
+    _drawHazards(ctx, hazards, time) {
+      const { COLORS } = CONFIG;
+      ctx.save();
+      for (const h of hazards) {
+        if (h.type === "spikes") {
+          ctx.fillStyle = COLORS.hazardSpike;
+          const count = Math.max(2, Math.floor(h.w / 12));
+          const step = h.w / count;
+          for (let i = 0; i < count; i++) {
+            const sx = h.x + i * step;
+            ctx.beginPath();
+            ctx.moveTo(sx, h.y + h.h);
+            ctx.lineTo(sx + step / 2, h.y);
+            ctx.lineTo(sx + step, h.y + h.h);
+            ctx.closePath();
+            ctx.fill();
+          }
+        } else if (h.type === "falling_rock") {
+          const shakeX =
+            h.state === "shaking" ? Math.sin(time * 55) * 2.5 : 0;
+          const rx = h.x + shakeX;
+          ctx.fillStyle = h.state === "shaking" ? "#fca5a5" : COLORS.hazardRock;
+          ctx.beginPath();
+          ctx.moveTo(rx + h.w * 0.15, h.y);
+          ctx.lineTo(rx + h.w * 0.85, h.y);
+          ctx.lineTo(rx + h.w, h.y + h.h * 0.55);
+          ctx.lineTo(rx + h.w * 0.5, h.y + h.h);
+          ctx.lineTo(rx, h.y + h.h * 0.55);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.strokeStyle = "#374151";
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+
+    _drawEquipment(ctx, equipment, time) {
+      const { COLORS } = CONFIG;
+      ctx.save();
+      for (const item of equipment) {
+        if (item.collected) continue;
+        const bob = Math.sin(time * 3.2 + item.bobPhase) * 3;
+        const x = item.x;
+        const y = item.y + bob;
+
+        if (item.type === "medkit") {
+          ctx.fillStyle = "#f8fafc";
+          ctx.fillRect(x, y, item.w, item.h);
+          ctx.fillStyle = COLORS.medkit;
+          ctx.fillRect(x + 8, y + 4, 4, 12);
+          ctx.fillRect(x + 4, y + 8, 12, 4);
+          ctx.strokeStyle = COLORS.medkit;
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(x, y, item.w, item.h);
+        } else if (item.type === "flare") {
+          ctx.fillStyle = COLORS.flareItem;
+          ctx.fillRect(x + 6, y + 2, 8, 16);
+          ctx.fillStyle = "#fef08a";
+          ctx.beginPath();
+          ctx.arc(x + 10, y + 3, 4, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (item.type === "oxygen") {
+          ctx.fillStyle = COLORS.oxygenItem;
+          ctx.beginPath();
+          ctx.roundRect(x + 4, y + 2, 12, 16, 4);
+          ctx.fill();
+          ctx.fillStyle = "#e0f2fe";
+          ctx.fillRect(x + 7, y, 6, 3);
+        }
+      }
+      ctx.restore();
+    }
+
+    _drawExplorers(ctx, explorers, time) {
+      const { COLORS } = CONFIG;
+      ctx.save();
+      for (const ex of explorers) {
+        if (ex.state === "rescued") continue;
+        const bob =
+          ex.state === "trapped" ? Math.sin(time * 3 + ex.bobPhase) * 2 : 0;
+        const x = ex.x;
+        const y = ex.y + bob;
+        const color =
+          ex.state === "following" ? COLORS.explorerFollowing : COLORS.explorer;
+
+        // Body
+        ctx.fillStyle = color;
+        ctx.fillRect(x + 3, y + 10, 16, 16);
+        // Helmet / head
+        ctx.fillStyle = "#fde68a";
+        ctx.beginPath();
+        ctx.arc(x + 11, y + 7, 7, 0, Math.PI * 2);
+        ctx.fill();
+        // Legs
+        ctx.fillStyle = "#1e293b";
+        ctx.fillRect(x + 4, y + 26, 6, 4);
+        ctx.fillRect(x + 12, y + 26, 6, 4);
+
+        // Help beacon above trapped explorer
+        if (ex.state === "trapped") {
+          const pulse = 0.5 + 0.5 * Math.sin(time * 6 + ex.bobPhase);
+          ctx.fillStyle = `rgba(251, 113, 133, ${0.65 + pulse * 0.35})`;
+          ctx.font = "bold 10px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("HELP!", x + 11, y - 6);
+        }
+      }
+      ctx.restore();
+    }
+
+    _drawFlares(ctx, flares, time) {
+      ctx.save();
+      for (const fl of flares) {
+        const alpha = Math.min(1, fl.life / 1.5);
+        const flicker = 0.85 + 0.15 * Math.sin(time * 28);
+        ctx.fillStyle = `rgba(251, 146, 60, ${alpha})`;
+        ctx.fillRect(fl.x - 3, fl.y - 6, 6, 12);
+        ctx.fillStyle = `rgba(254, 240, 138, ${alpha * flicker})`;
+        ctx.beginPath();
+        ctx.arc(fl.x, fl.y - 6, 6 * flicker, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    _drawPlayer(ctx, p, time) {
+      if (!p) return;
+      if (p.invulnTimer > 0 && Math.floor(time * 14) % 2 === 0) {
+        return; // Brief blink on damage
+      }
+      const { COLORS } = CONFIG;
+      ctx.save();
+
+      // Backpack
+      const packX = p.facing > 0 ? p.x : p.x + p.w - 6;
+      ctx.fillStyle = "#334155";
+      ctx.fillRect(packX, p.y + 11, 6, 15);
+
+      // Torso
+      ctx.fillStyle = COLORS.playerSuit;
+      ctx.fillRect(p.x + 4, p.y + 10, 16, 16);
+
+      // Rescue vest stripe
+      ctx.fillStyle = COLORS.player;
+      ctx.fillRect(p.x + 4, p.y + 16, 16, 4);
+
+      // Legs
+      const stride = p.onGround && Math.abs(p.vx) > 5 ? Math.sin(p.walkCycle) * 3 : 0;
+      ctx.fillStyle = "#0f172a";
+      ctx.fillRect(p.x + 5 + stride, p.y + 26, 6, 8);
+      ctx.fillRect(p.x + 13 - stride, p.y + 26, 6, 8);
+
+      // Helmet
+      ctx.fillStyle = COLORS.player;
+      ctx.beginPath();
+      ctx.arc(p.centerX, p.y + 8, 8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Headlamp
+      const lampX = p.facing > 0 ? p.centerX + 6 : p.centerX - 6;
+      ctx.fillStyle = "#fef9c3";
+      ctx.beginPath();
+      ctx.arc(lampX, p.y + 6, 3, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    _drawParticles(ctx, particles) {
+      ctx.save();
+      for (const pt of particles) {
+        const alpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = pt.color;
+        ctx.fillRect(pt.x, pt.y, pt.size, pt.size);
+      }
+      ctx.restore();
+    }
+
+    _drawLighting(ctx, state) {
+      const darkness = state.level.darknessAlpha || 0.4;
+      const lctx = this.lightCtx;
+      lctx.clearRect(0, 0, this.width, this.height);
+      lctx.fillStyle = `rgba(3, 6, 12, ${darkness})`;
+      lctx.fillRect(0, 0, this.width, this.height);
+
+      lctx.save();
+      lctx.globalCompositeOperation = "destination-out";
+
+      // Player headlamp glow
+      if (state.player) {
+        const px = state.player.centerX + state.player.facing * 26;
+        const py = state.player.centerY - 4;
+        const grad = lctx.createRadialGradient(
+          px,
+          py,
+          12,
+          px,
+          py,
+          CONFIG.FLASHLIGHT_RADIUS
+        );
+        grad.addColorStop(0, "rgba(0,0,0,1)");
+        grad.addColorStop(1, "rgba(0,0,0,0)");
+        lctx.fillStyle = grad;
+        lctx.beginPath();
+        lctx.arc(px, py, CONFIG.FLASHLIGHT_RADIUS, 0, Math.PI * 2);
+        lctx.fill();
+      }
+
+      // Extraction beacon glow
+      const ex = state.level.extraction;
+      const exGrad = lctx.createRadialGradient(
+        ex.x + ex.w / 2,
+        ex.y + ex.h / 2,
+        10,
+        ex.x + ex.w / 2,
+        ex.y + ex.h / 2,
+        120
+      );
+      exGrad.addColorStop(0, "rgba(0,0,0,0.95)");
+      exGrad.addColorStop(1, "rgba(0,0,0,0)");
+      lctx.fillStyle = exGrad;
+      lctx.beginPath();
+      lctx.arc(ex.x + ex.w / 2, ex.y + ex.h / 2, 120, 0, Math.PI * 2);
+      lctx.fill();
+
+      // Active flares
+      for (const fl of state.flares) {
+        const r = CONFIG.FLARE_RADIUS * Math.min(1, fl.life / 0.8);
+        const fGrad = lctx.createRadialGradient(fl.x, fl.y, 14, fl.x, fl.y, r);
+        fGrad.addColorStop(0, "rgba(0,0,0,1)");
+        fGrad.addColorStop(1, "rgba(0,0,0,0)");
+        lctx.fillStyle = fGrad;
+        lctx.beginPath();
+        lctx.arc(fl.x, fl.y, r, 0, Math.PI * 2);
+        lctx.fill();
+      }
+
+      lctx.restore();
+      ctx.drawImage(this.lightCanvas, 0, 0);
+    }
+
+    _drawHUD(ctx, state) {
+      const { COLORS } = CONFIG;
+      ctx.save();
+      ctx.fillStyle = COLORS.hudBg;
+      ctx.fillRect(0, 0, this.width, 36);
+      ctx.strokeStyle = COLORS.hudBorder;
+      ctx.beginPath();
+      ctx.moveTo(0, 36);
+      ctx.lineTo(this.width, 36);
+      ctx.stroke();
+
+      ctx.font = "600 12px system-ui, sans-serif";
+      ctx.textBaseline = "middle";
+
+      // Level & Game ID
+      ctx.fillStyle = COLORS.amber;
+      ctx.textAlign = "left";
+      ctx.fillText(`LVL ${state.level.id}: ${state.level.name.toUpperCase()}`, 14, 18);
+
+      // Health bar
+      const hpX = 205;
+      const hpW = 100;
+      const hpPct = Math.max(0, state.player.health / state.player.maxHealth);
+      ctx.fillStyle = "#1e293b";
+      ctx.fillRect(hpX, 12, hpW, 12);
+      ctx.fillStyle = hpPct > 0.35 ? "#22c55e" : COLORS.danger;
+      ctx.fillRect(hpX, 12, hpW * hpPct, 12);
+      ctx.strokeStyle = "rgba(255,255,255,0.25)";
+      ctx.strokeRect(hpX, 12, hpW, 12);
+      ctx.fillStyle = COLORS.text;
+      ctx.fillText("HP", hpX - 22, 18);
+
+      // Rescued count
+      const rescued = state.explorers.filter((e) => e.state === "rescued").length;
+      const total = state.explorers.length;
+      ctx.fillStyle = COLORS.teal;
+      ctx.fillText(`SAVED ${rescued}/${total}`, 330, 18);
+
+      // Flares
+      ctx.fillStyle = COLORS.flareItem;
+      ctx.fillText(`FLARES: ${state.player.flares}`, 435, 18);
+
+      // Timer
+      const timeLeft = Math.max(0, Math.ceil(state.timeRemaining));
+      ctx.fillStyle = timeLeft <= 20 ? COLORS.danger : COLORS.text;
+      ctx.textAlign = "right";
+      ctx.fillText(`TIME: ${timeLeft}s`, 650, 18);
+
+      // Score
+      ctx.fillStyle = COLORS.amber;
+      ctx.fillText(`SCORE: ${state.score}`, 784, 18);
+
+      ctx.restore();
+    }
+
+    _drawMenuOverlay(ctx, state) {
+      ctx.save();
+      ctx.fillStyle = "rgba(6, 9, 15, 0.72)";
+      ctx.fillRect(0, 0, this.width, this.height);
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = CONFIG.COLORS.amber;
+      ctx.font = "700 13px system-ui, sans-serif";
+      ctx.fillText(`GAME ID ${CONFIG.GAME_ID}`, this.width / 2, 145);
+
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "800 46px system-ui, sans-serif";
+      ctx.fillText("CAVE RESCUE", this.width / 2, 200);
+
+      ctx.fillStyle = "#cbd5e1";
+      ctx.font = "400 16px system-ui, sans-serif";
+      ctx.fillText(
+        "Locate trapped explorers, collect gear, and escort them to the EXIT beacon.",
+        this.width / 2,
+        242
+      );
+
+      ctx.fillStyle = CONFIG.COLORS.teal;
+      ctx.font = "600 14px system-ui, sans-serif";
+      ctx.fillText(
+        "2 Playable Levels  •  Crystal Hollow  &  Abyssal Fault",
+        this.width / 2,
+        274
+      );
+
+      // Start button prompt
+      const pulse = 0.75 + 0.25 * Math.sin(state.time * 4);
+      ctx.fillStyle = `rgba(245, 158, 11, ${pulse})`;
+      ctx.beginPath();
+      ctx.roundRect(this.width / 2 - 125, 316, 250, 48, 10);
+      ctx.fill();
+
+      ctx.fillStyle = "#0b0e14";
+      ctx.font = "800 16px system-ui, sans-serif";
+      ctx.fillText("PRESS ENTER / CLICK", this.width / 2, 346);
+      ctx.restore();
+    }
+
+    _drawOverlayCard(ctx, title, subtitle, accentColor, hint) {
+      ctx.save();
+      ctx.fillStyle = "rgba(6, 9, 15, 0.72)";
+      ctx.fillRect(0, 0, this.width, this.height);
+
+      ctx.fillStyle = "rgba(17, 24, 39, 0.92)";
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(this.width / 2 - 220, this.height / 2 - 90, 440, 180, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = accentColor;
+      ctx.font = "800 30px system-ui, sans-serif";
+      ctx.fillText(title, this.width / 2, this.height / 2 - 25);
+
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "500 15px system-ui, sans-serif";
+      ctx.fillText(subtitle, this.width / 2, this.height / 2 + 16);
+
+      if (hint) {
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "600 13px system-ui, sans-serif";
+        ctx.fillText(hint, this.width / 2, this.height / 2 + 56);
+      }
+      ctx.restore();
+    }
+  }
+
+  CR.Renderer = Renderer;
+})(window);
