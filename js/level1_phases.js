@@ -1,0 +1,355 @@
+(function (global) {
+  "use strict";
+
+  const CR = (global.CaveRescue = global.CaveRescue || {});
+
+  const BASE_THEME = {
+    bgTop: "#0e1522",
+    bgBottom: "#060910",
+    farWall: "#121b2b",
+    midWall: "#19263a",
+    pathway: "#080d16",
+    crystalColor: "45, 212, 191",
+    rockFill: "#2a3345",
+    rockFacet: "#364259",
+    rockEdge: "#526382",
+    rockShadow: "#141924",
+    boundaryTrim: "#2dd4bf",
+  };
+
+  function bounds() {
+    return [
+      { x: 0, y: 0, w: 800, h: 24 },
+      { x: 0, y: 476, w: 800, h: 24 },
+      { x: 0, y: 0, w: 20, h: 500 },
+      { x: 780, y: 0, w: 20, h: 500 },
+    ];
+  }
+
+  /**
+   * 10 distinct playable puzzle phases for Level 1 (Crystal Hollow).
+   * Progressive difficulty introducing rope, ladder, flashlight, first aid,
+   * rock barriers, narrow passages, gaps, elevated platforms, and falling stones.
+   */
+  CR.LEVEL1_PHASES = [
+    {
+      id: "1-1",
+      name: "Crystal Entry",
+      subtitle: "Phase 1: Use Rope [1]+[E] to descend and rescue Leo",
+      timeLimit: 75,
+      darknessAlpha: 0.3,
+      theme: BASE_THEME,
+      spawn: { x: 48, y: 112 },
+      extraction: { x: 24, y: 90, w: 68, h: 64 },
+      platforms: [
+        ...bounds(),
+        { x: 20, y: 154, w: 200, h: 22 },
+        { x: 300, y: 260, w: 190, h: 22 },
+        { x: 520, y: 370, w: 260, h: 22 },
+      ],
+      ropes: [{ x: 185, y: 154, h: 120 }],
+      explorers: [{ x: 690, y: 340, name: "Leo" }],
+      hiddenPaths: [],
+      equipment: [{ x: 365, y: 230, type: "rope" }],
+      hazards: [{ type: "spikes", x: 250, y: 460, w: 64, h: 16, damage: 20 }],
+    },
+    {
+      id: "1-2",
+      name: "Narrow Shelf",
+      subtitle: "Phase 2: Place a Ladder [2]+[E] to reach the upper ledge",
+      timeLimit: 80,
+      darknessAlpha: 0.34,
+      theme: BASE_THEME,
+      spawn: { x: 48, y: 422 },
+      extraction: { x: 24, y: 392, w: 68, h: 64 },
+      platforms: [
+        ...bounds(),
+        { x: 20, y: 456, w: 240, h: 20 },
+        { x: 240, y: 340, w: 180, h: 22 },
+        { x: 470, y: 225, w: 210, h: 22 },
+        { x: 260, y: 140, w: 160, h: 20 },
+      ],
+      ropes: [{ x: 270, y: 340, h: 136 }],
+      explorers: [{ x: 590, y: 195, name: "Nora" }],
+      hiddenPaths: [],
+      equipment: [{ x: 310, y: 310, type: "ladder" }],
+      hazards: [{ type: "spikes", x: 360, y: 460, w: 96, h: 16, damage: 22 }],
+    },
+    {
+      id: "1-3",
+      name: "Dark Alcove",
+      subtitle: "Phase 3: Toggle Flashlight [4]+[E] to reveal the hidden explorer",
+      timeLimit: 85,
+      darknessAlpha: 0.56,
+      theme: BASE_THEME,
+      spawn: { x: 48, y: 112 },
+      extraction: { x: 24, y: 90, w: 68, h: 64 },
+      platforms: [
+        ...bounds(),
+        { x: 20, y: 154, w: 170, h: 22 },
+        { x: 250, y: 230, w: 160, h: 22 },
+        { x: 480, y: 290, w: 200, h: 22 },
+        { x: 180, y: 390, w: 210, h: 22 },
+      ],
+      ropes: [
+        { x: 170, y: 154, h: 246 },
+        { x: 520, y: 290, h: 186 },
+      ],
+      explorers: [{ x: 610, y: 260, name: "Maya", hidden: true }],
+      hiddenPaths: [{ x1: 370, y1: 235, x2: 495, y2: 288, label: "ALCOVE" }],
+      equipment: [
+        { x: 290, y: 200, type: "flare" },
+        { x: 240, y: 360, type: "oxygen" },
+      ],
+      hazards: [{ type: "spikes", x: 420, y: 460, w: 72, h: 16, damage: 22 }],
+    },
+    {
+      id: "1-4",
+      name: "First Aid Ledge",
+      subtitle: "Phase 4: Treat injured explorer with First Aid [3]+[E]",
+      timeLimit: 90,
+      darknessAlpha: 0.38,
+      theme: BASE_THEME,
+      spawn: { x: 48, y: 112 },
+      extraction: { x: 24, y: 90, w: 68, h: 64 },
+      platforms: [
+        ...bounds(),
+        { x: 20, y: 154, w: 180, h: 22 },
+        { x: 260, y: 250, w: 170, h: 22 },
+        { x: 500, y: 190, w: 220, h: 22 },
+        { x: 420, y: 380, w: 200, h: 22 },
+      ],
+      ropes: [
+        { x: 180, y: 154, h: 112 },
+        { x: 530, y: 190, h: 206 },
+      ],
+      explorers: [{ x: 635, y: 160, name: "Eli", injured: true }],
+      hiddenPaths: [],
+      equipment: [{ x: 480, y: 350, type: "medkit" }],
+      hazards: [
+        { type: "spikes", x: 210, y: 460, w: 64, h: 16, damage: 22 },
+        { type: "falling_rock", x: 400, y: 24, w: 28, h: 26, damage: 25, triggerDistance: 85 },
+      ],
+    },
+    {
+      id: "1-5",
+      name: "Rock Barrier",
+      subtitle: "Phase 5: Bypass the central rock barrier and dodge falling stones",
+      timeLimit: 95,
+      darknessAlpha: 0.42,
+      theme: BASE_THEME,
+      spawn: { x: 48, y: 422 },
+      extraction: { x: 24, y: 392, w: 68, h: 64 },
+      platforms: [
+        ...bounds(),
+        { x: 20, y: 456, w: 220, h: 20 },
+        // Central rock barrier
+        { x: 370, y: 210, w: 34, h: 266 },
+        { x: 190, y: 320, w: 150, h: 22 },
+        { x: 240, y: 195, w: 190, h: 22 },
+        { x: 470, y: 290, w: 220, h: 22 },
+      ],
+      ropes: [
+        { x: 215, y: 320, h: 136 },
+        { x: 640, y: 290, h: 186 },
+      ],
+      explorers: [{ x: 600, y: 446, name: "Tessa" }],
+      hiddenPaths: [],
+      equipment: [
+        { x: 310, y: 165, type: "rope" },
+        { x: 520, y: 260, type: "oxygen" },
+      ],
+      hazards: [
+        { type: "falling_rock", x: 265, y: 24, w: 28, h: 26, damage: 26, triggerDistance: 80 },
+        { type: "falling_rock", x: 540, y: 24, w: 28, h: 26, damage: 26, triggerDistance: 80 },
+        { type: "spikes", x: 440, y: 460, w: 60, h: 16, damage: 22 },
+      ],
+    },
+    {
+      id: "1-6",
+      name: "Twin Gaps",
+      subtitle: "Phase 6: Combine ropes and ladders across separated ledges",
+      timeLimit: 100,
+      darknessAlpha: 0.44,
+      theme: BASE_THEME,
+      spawn: { x: 48, y: 112 },
+      extraction: { x: 24, y: 90, w: 68, h: 64 },
+      platforms: [
+        ...bounds(),
+        { x: 20, y: 154, w: 140, h: 22 },
+        { x: 240, y: 154, w: 120, h: 22 },
+        { x: 450, y: 210, w: 125, h: 22 },
+        { x: 640, y: 154, w: 140, h: 22 },
+        { x: 180, y: 340, w: 165, h: 22 },
+        { x: 430, y: 360, w: 180, h: 22 },
+      ],
+      ropes: [
+        { x: 140, y: 154, h: 196 },
+        { x: 660, y: 154, h: 322 },
+      ],
+      explorers: [{ x: 710, y: 124, name: "Owen" }],
+      hiddenPaths: [],
+      equipment: [
+        { x: 280, y: 124, type: "ladder" },
+        { x: 495, y: 330, type: "flare" },
+      ],
+      hazards: [
+        { type: "spikes", x: 220, y: 460, w: 80, h: 16, damage: 24 },
+        { type: "spikes", x: 470, y: 460, w: 80, h: 16, damage: 24 },
+        { type: "falling_rock", x: 390, y: 24, w: 28, h: 26, damage: 26, triggerDistance: 85 },
+      ],
+    },
+    {
+      id: "1-7",
+      name: "Shadowed Chamber",
+      subtitle: "Phase 7: Locate the hidden injured explorer with the Flashlight",
+      timeLimit: 105,
+      darknessAlpha: 0.62,
+      theme: BASE_THEME,
+      spawn: { x: 48, y: 112 },
+      extraction: { x: 24, y: 90, w: 68, h: 64 },
+      platforms: [
+        ...bounds(),
+        { x: 20, y: 154, w: 160, h: 22 },
+        { x: 260, y: 220, w: 160, h: 22 },
+        { x: 490, y: 170, w: 160, h: 22 },
+        { x: 140, y: 350, w: 200, h: 22 },
+        { x: 460, y: 340, w: 230, h: 22 },
+      ],
+      ropes: [
+        { x: 155, y: 154, h: 212 },
+        { x: 615, y: 170, h: 186 },
+      ],
+      explorers: [
+        { x: 580, y: 310, name: "Iris", injured: true, hidden: true },
+      ],
+      hiddenPaths: [
+        { x1: 355, y1: 235, x2: 475, y2: 332, label: "HIDDEN DROP" },
+      ],
+      equipment: [
+        { x: 295, y: 190, type: "flare" },
+        { x: 210, y: 320, type: "medkit" },
+        { x: 540, y: 140, type: "oxygen" },
+      ],
+      hazards: [
+        { type: "spikes", x: 350, y: 460, w: 72, h: 16, damage: 24 },
+        { type: "falling_rock", x: 430, y: 24, w: 28, h: 26, damage: 28, triggerDistance: 85 },
+      ],
+    },
+    {
+      id: "1-8",
+      name: "Tremor Shaft",
+      subtitle: "Phase 8: Navigate falling stones on tight elevated ledges",
+      timeLimit: 110,
+      darknessAlpha: 0.48,
+      theme: BASE_THEME,
+      spawn: { x: 48, y: 422 },
+      extraction: { x: 24, y: 392, w: 68, h: 64 },
+      platforms: [
+        ...bounds(),
+        { x: 20, y: 456, w: 160, h: 20 },
+        { x: 210, y: 360, w: 110, h: 20 },
+        { x: 375, y: 270, w: 110, h: 20 },
+        { x: 540, y: 180, w: 110, h: 20 },
+        { x: 640, y: 310, w: 140, h: 22 },
+      ],
+      ropes: [
+        { x: 235, y: 360, h: 116 },
+        { x: 660, y: 310, h: 166 },
+      ],
+      explorers: [{ x: 585, y: 150, name: "Milo" }],
+      hiddenPaths: [],
+      equipment: [
+        { x: 415, y: 240, type: "ladder" },
+        { x: 695, y: 280, type: "oxygen" },
+      ],
+      hazards: [
+        { type: "falling_rock", x: 260, y: 24, w: 28, h: 26, damage: 28, triggerDistance: 80 },
+        { type: "falling_rock", x: 425, y: 24, w: 28, h: 26, damage: 28, triggerDistance: 80 },
+        { type: "falling_rock", x: 590, y: 24, w: 28, h: 26, damage: 28, triggerDistance: 80 },
+        { type: "spikes", x: 320, y: 460, w: 80, h: 16, damage: 25 },
+      ],
+    },
+    {
+      id: "1-9",
+      name: "Blocked Route",
+      subtitle: "Phase 9: Uncover the hidden route around the cave-in barrier",
+      timeLimit: 115,
+      darknessAlpha: 0.54,
+      theme: BASE_THEME,
+      spawn: { x: 48, y: 112 },
+      extraction: { x: 24, y: 90, w: 68, h: 64 },
+      platforms: [
+        ...bounds(),
+        { x: 20, y: 154, w: 180, h: 22 },
+        // Blocked upper passage wall
+        { x: 390, y: 24, w: 30, h: 210 },
+        { x: 230, y: 290, w: 220, h: 22 },
+        { x: 510, y: 240, w: 220, h: 22 },
+        { x: 520, y: 390, w: 200, h: 22 },
+      ],
+      ropes: [
+        { x: 180, y: 154, h: 322 },
+        { x: 540, y: 240, h: 166 },
+      ],
+      explorers: [
+        { x: 650, y: 210, name: "Zoe", injured: true, hidden: true },
+      ],
+      hiddenPaths: [
+        { x1: 350, y1: 295, x2: 515, y2: 250, label: "BYPASS TUNNEL" },
+      ],
+      equipment: [
+        { x: 270, y: 260, type: "ladder" },
+        { x: 590, y: 360, type: "medkit" },
+        { x: 340, y: 260, type: "flare" },
+      ],
+      hazards: [
+        { type: "spikes", x: 310, y: 460, w: 90, h: 16, damage: 25 },
+        { type: "falling_rock", x: 560, y: 24, w: 28, h: 26, damage: 28, triggerDistance: 85 },
+      ],
+    },
+    {
+      id: "1-10",
+      name: "Crystal Sanctum",
+      subtitle: "Phase 10 Finale: Rescue both explorers using all your gear",
+      timeLimit: 130,
+      darknessAlpha: 0.56,
+      theme: BASE_THEME,
+      spawn: { x: 48, y: 112 },
+      extraction: { x: 24, y: 90, w: 68, h: 64 },
+      platforms: [
+        ...bounds(),
+        { x: 20, y: 154, w: 165, h: 22 },
+        { x: 255, y: 185, w: 135, h: 20 },
+        { x: 460, y: 154, w: 145, h: 22 },
+        { x: 645, y: 205, w: 135, h: 22 },
+        { x: 110, y: 315, w: 195, h: 22 },
+        { x: 385, y: 340, w: 180, h: 22 },
+        { x: 615, y: 350, w: 165, h: 22 },
+      ],
+      ropes: [
+        { x: 165, y: 154, h: 176 },
+        { x: 660, y: 205, h: 160 },
+      ],
+      explorers: [
+        { x: 710, y: 175, name: "Maya", injured: true, hidden: true },
+        { x: 460, y: 446, name: "Leo" },
+      ],
+      hiddenPaths: [
+        { x1: 315, y1: 245, x2: 385, y2: 332, label: "SANCTUM PASS" },
+      ],
+      equipment: [
+        { x: 310, y: 155, type: "flare" },
+        { x: 140, y: 285, type: "oxygen" },
+        { x: 690, y: 320, type: "medkit" },
+        { x: 520, y: 124, type: "ladder" },
+      ],
+      hazards: [
+        { type: "spikes", x: 210, y: 460, w: 60, h: 16, damage: 24 },
+        { type: "spikes", x: 540, y: 460, w: 72, h: 16, damage: 24 },
+        { type: "falling_rock", x: 415, y: 24, w: 28, h: 26, damage: 28, triggerDistance: 85 },
+        { type: "falling_rock", x: 605, y: 24, w: 28, h: 26, damage: 28, triggerDistance: 85 },
+      ],
+    },
+  ];
+})(window);
