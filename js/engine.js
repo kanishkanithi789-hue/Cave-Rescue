@@ -800,6 +800,14 @@
           this._damagePlayer(h.damage);
         }
       }
+
+      // Underground water hazard (Level 2)
+      for (const w of s.level.water || []) {
+        if (rectsOverlap(p, w)) {
+          this._damagePlayer(18);
+          p.vy = -260;
+        }
+      }
     }
 
     _damagePlayer(amount) {

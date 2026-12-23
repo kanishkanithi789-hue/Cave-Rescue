@@ -359,6 +359,33 @@
     }
 
     /**
+     * Draw animated underground water pools for flooded Level 2 chambers.
+     */
+    drawWater(ctx, pools, time) {
+      if (!pools || pools.length === 0) return;
+      ctx.save();
+      for (const w of pools) {
+        const grad = ctx.createLinearGradient(0, w.y, 0, w.y + w.h);
+        grad.addColorStop(0, "rgba(14, 165, 233, 0.55)");
+        grad.addColorStop(1, "rgba(7, 89, 133, 0.85)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(w.x, w.y, w.w, w.h);
+
+        // Animated surface ripple line
+        ctx.strokeStyle = "rgba(186, 230, 253, 0.65)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        for (let x = w.x; x <= w.x + w.w; x += 12) {
+          const wy = w.y + Math.sin(time * 4 + x * 0.06) * 2;
+          if (x === w.x) ctx.moveTo(x, wy);
+          else ctx.lineTo(x, wy);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    /**
      * Draw cave obstacles and hazards (floor spikes and falling boulders).
      */
     drawHazards(ctx, hazards, time) {
