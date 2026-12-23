@@ -176,6 +176,11 @@ kbd {
   .touch-controls {
     display: flex;
   }
+  .touch-group:last-child {
+    max-width: 180px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
   .controls-legend {
     display: none;
   }

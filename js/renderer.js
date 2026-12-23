@@ -355,6 +355,8 @@
           ? Math.sin(p.walkCycle) * 4.5
           : p.animState === "climb"
             ? Math.sin(p.walkCycle) * 2.5
+            : p.animState === "ladder_climb"
+              ? Math.sin(p.walkCycle) * 3.5
             : p.animState === "jump"
               ? 2.5
               : 0;
@@ -365,7 +367,13 @@
             ? -5
             : p.animState === "climb"
               ? Math.sin(p.walkCycle) * 4
+              : p.animState === "ladder_climb"
+                ? Math.sin(p.walkCycle) * 5
               : 0;
+      const ladderReach = p.animState === "ladder_climb"
+        ? Math.sin(p.walkCycle) * 4
+        : 0;
+      const deployReach = p.animState === "deploy" ? 4 : 0;
 
       // Mirror around player center based on facing direction
       ctx.translate(p.centerX, p.y + bob);
@@ -383,7 +391,7 @@
 
       // Back arm
       ctx.fillStyle = "#0284c7";
-      ctx.fillRect(-2 - armSwing * 0.6, 13, 5, 11);
+      ctx.fillRect(-2 - armSwing * 0.6, 13 - ladderReach - deployReach, 5, 11);
 
       // Torso (rescue suit)
       ctx.fillStyle = COLORS.playerSuit;
@@ -399,7 +407,12 @@
 
       // Front arm
       ctx.fillStyle = "#38bdf8";
-      ctx.fillRect(2 + armSwing * 0.6, 13, 5, 11);
+      ctx.fillRect(
+        2 + armSwing * 0.6,
+        13 + ladderReach - deployReach,
+        5,
+        11
+      );
 
       // Helmet
       ctx.fillStyle = COLORS.player;
@@ -446,7 +459,16 @@
         : "rgba(239, 68, 68, 0.5)";
 
       if (preview.type === "ladder") {
-        ctx.strokeRect(preview.x - 6, preview.y, 12, preview.h);
+        ctx.beginPath();
+        ctx.moveTo(preview.x - 6, preview.y);
+        ctx.lineTo(preview.x - 6, preview.y + preview.h);
+        ctx.moveTo(preview.x + 6, preview.y);
+        ctx.lineTo(preview.x + 6, preview.y + preview.h);
+        for (let y = preview.y + 10; y < preview.y + preview.h - 4; y += 16) {
+          ctx.moveTo(preview.x - 6, y);
+          ctx.lineTo(preview.x + 6, y);
+        }
+        ctx.stroke();
       } else {
         ctx.beginPath();
         ctx.moveTo(preview.x, preview.y);

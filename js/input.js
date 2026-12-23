@@ -59,6 +59,10 @@
             if (!this.keys.jump) this.justPressed.jump = true;
             this.keys.jump = true;
             this.keys.up = true;
+          } else if (key === "ladder") {
+            this.justPressed.slot2 = true;
+          } else if (key === "useEquip") {
+            this.justPressed.useEquip = true;
           } else if (key === "flare") {
             this.justPressed.flare = true;
             this.keys.flare = true;

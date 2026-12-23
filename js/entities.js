@@ -15,14 +15,16 @@
       this.facing = 1;
       this.onGround = false;
       this.onRope = false;
+      this.climbKind = null;
       this.health = CONFIG.MAX_HEALTH;
       this.maxHealth = CONFIG.MAX_HEALTH;
       this.flares = CONFIG.STARTING_FLARES;
       this.invulnTimer = 0;
       this.walkCycle = 0;
-      this.animState = "idle"; // "idle" | "walk" | "jump" | "fall" | "climb"
+      this.animState = "idle"; // "idle" | "walk" | "jump" | "fall" | "climb" | "ladder_climb" | "deploy"
       this.coyoteTimer = 0;
       this.jumpBufferTimer = 0;
+      this.interactionTimer = 0;
 
       // Rescue equipment inventory
       this.selectedSlot = "rope"; // "rope" | "ladder" | "kit"

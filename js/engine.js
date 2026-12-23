@@ -114,7 +114,9 @@
     _loadLevel(index, resetScore) {
       const def = LEVELS[index];
       this.state.levelIndex = index;
-      this.state.level = def;
+      this.state.level = Object.assign({}, def, {
+        ropes: def.ropes.map((rope) => Object.assign({}, rope)),
+      });
       this.state.player = new Player(def.spawn.x, def.spawn.y);
       this.state.explorers = def.explorers.map(
         (e) => new TrappedExplorer(e.x, e.y, e.name)
@@ -235,17 +237,26 @@
       if (p.invulnTimer > 0) {
         p.invulnTimer = Math.max(0, p.invulnTimer - dt);
       }
+      p.interactionTimer = Math.max(0, p.interactionTimer - dt);
 
-      // Check rope overlap
-      const ropeHitbox = { x: p.x + 6, y: p.y + 4, w: p.w - 12, h: p.h - 4 };
-      const activeRope = s.level.ropes.find((r) =>
-        rectsOverlap(ropeHitbox, { x: r.x - 8, y: r.y, w: 16, h: r.h })
+      // Check rope or ladder overlap before movement so vertical input can attach.
+      const climbHitbox = { x: p.x + 3, y: p.y + 4, w: p.w - 6, h: p.h - 4 };
+      const activeClimbable = s.level.ropes.find((r) =>
+        rectsOverlap(climbHitbox, {
+          x: r.x - (r.kind === "ladder" ? 10 : 8),
+          y: r.kind === "ladder" ? r.y - 6 : r.y,
+          w: r.kind === "ladder" ? 20 : 16,
+          h: r.kind === "ladder" ? r.h + 12 : r.h,
+        })
       );
 
-      if (activeRope && (keys.up || keys.down)) {
+      if (activeClimbable && (keys.up || keys.down)) {
         p.onRope = true;
-      } else if (!activeRope) {
+        p.climbKind = activeClimbable.kind || "rope";
+        p.x = activeClimbable.x - p.w / 2;
+      } else if (!activeClimbable) {
         p.onRope = false;
+        p.climbKind = null;
       }
 
       // Horizontal movement
@@ -323,6 +334,15 @@
       p.y += p.vy * dt;
       p.onGround = false;
       for (const plat of s.level.platforms) {
+        const isLadderEndpoint =
+          p.onRope &&
+          p.climbKind === "ladder" &&
+          activeClimbable &&
+          p.x < activeClimbable.x + 10 &&
+          p.x + p.w > activeClimbable.x - 10 &&
+          (plat.y === activeClimbable.topY || plat.y === activeClimbable.bottomY);
+        if (isLadderEndpoint && (keys.up || keys.down)) continue;
+
         if (rectsOverlap(p, plat)) {
           if (p.vy > 0) {
             p.y = plat.y - p.h;
@@ -335,18 +355,32 @@
         }
       }
 
+      if (p.onRope && p.climbKind === "ladder" && activeClimbable) {
+        if (keys.up && p.y <= activeClimbable.topY - p.h) {
+          p.y = activeClimbable.topY - p.h;
+          p.vy = 0;
+          p.onGround = true;
+        } else if (keys.down && p.y + p.h >= activeClimbable.bottomY) {
+          p.y = activeClimbable.bottomY - p.h;
+          p.vy = 0;
+          p.onGround = true;
+        }
+      }
+
       // Hard single-screen canvas boundary clamp
       p.x = Math.max(20, Math.min(CONFIG.CANVAS_WIDTH - 20 - p.w, p.x));
       p.y = Math.max(24, Math.min(CONFIG.CANVAS_HEIGHT - 24 - p.h, p.y));
 
       // Update animation state
       if (p.onRope && Math.abs(p.vy) > 5) {
-        p.animState = "climb";
+        p.animState = p.climbKind === "ladder" ? "ladder_climb" : "climb";
         p.walkCycle += dt * 10;
       } else if (!p.onGround) {
         p.animState = p.vy < 0 ? "jump" : "fall";
       } else if (Math.abs(p.vx) > 5) {
         p.animState = "walk";
+      } else if (p.interactionTimer > 0) {
+        p.animState = "deploy";
       } else {
         p.animState = "idle";
       }
@@ -420,9 +454,13 @@
       }
 
       const qty = p.inventory[slot] || 0;
+      if (slot === "ladder") {
+        return this._computeLadderPreview(qty);
+      }
+
       const x = Math.round(p.centerX);
-      const startY = slot === "ladder" ? Math.round(p.centerY - 36) : Math.round(p.centerY);
-      const maxEnd = slot === "ladder" ? p.centerY + 105 : p.centerY + 135;
+      const startY = Math.round(p.centerY);
+      const maxEnd = p.centerY + 135;
 
       // Stop cleanly at the first platform/floor below the player's feet
       let endY = Math.min(476, maxEnd);
@@ -439,6 +477,70 @@
       const valid = qty > 0 && h >= 28 && !tooClose;
 
       return { type: slot, x, y: startY, h: Math.max(24, h), valid };
+    }
+
+    _computeLadderPreview(quantity) {
+      const s = this.state;
+      const p = s.player;
+      const x = Math.round(p.centerX);
+      const maxGap = 190;
+      const minGap = 44;
+      const surfaces = s.level.platforms.filter((platform) => {
+        const isSideWall = platform.h >= CONFIG.CANVAS_HEIGHT;
+        const isCeiling = platform.y === 0;
+        const isFloor = platform.y >= CONFIG.CANVAS_HEIGHT - 28 &&
+          platform.w >= CONFIG.CANVAS_WIDTH;
+        return !isSideWall && !isCeiling && (isFloor || platform.y > 24) &&
+          x - 10 >= platform.x && x + 10 <= platform.x + platform.w;
+      });
+
+      const feetY = p.y + p.h;
+      const anchor = surfaces
+        .filter((platform) => Math.abs(platform.y - feetY) <= 18)
+        .sort((a, b) => Math.abs(a.y - feetY) - Math.abs(b.y - feetY))[0];
+
+      if (!anchor) {
+        return { type: "ladder", x, y: Math.round(p.centerY - 36), h: 72, valid: false };
+      }
+
+      const candidates = surfaces
+        .filter((platform) => {
+          const gap = Math.abs(platform.y - anchor.y);
+          if (platform === anchor || gap < minGap || gap > maxGap) return false;
+          const top = Math.min(platform.y, anchor.y);
+          const bottom = Math.max(platform.y, anchor.y);
+          return !surfaces.some((obstacle) =>
+            obstacle !== anchor &&
+            obstacle !== platform &&
+            obstacle.y > top + 2 &&
+            obstacle.y < bottom - 2
+          );
+        })
+        .sort((a, b) => Math.abs(a.y - anchor.y) - Math.abs(b.y - anchor.y));
+
+      const target = candidates.find((platform) =>
+        !s.level.ropes.some((r) =>
+          Math.abs(r.x - x) < 18 &&
+          Math.min(platform.y, anchor.y) < r.y + r.h &&
+          Math.max(platform.y, anchor.y) > r.y
+        )
+      );
+
+      if (!target) {
+        return { type: "ladder", x, y: Math.round(p.centerY - 36), h: 72, valid: false };
+      }
+
+      const y = Math.min(anchor.y, target.y);
+      const h = Math.abs(anchor.y - target.y);
+      return {
+        type: "ladder",
+        x,
+        y,
+        h,
+        topY: y,
+        bottomY: y + h,
+        valid: quantity > 0 && h >= minGap,
+      };
     }
 
     _useSelectedEquipment() {
@@ -464,8 +566,16 @@
         this._spawnBurst(preview.x, preview.y, 10, "#c99b56");
         this._showFeedback("ROPE DEPLOYED!", "#c99b56");
       } else if (slot === "ladder") {
-        s.level.ropes.push({ kind: "ladder", x: preview.x, y: preview.y, h: preview.h });
+        s.level.ropes.push({
+          kind: "ladder",
+          x: preview.x,
+          y: preview.y,
+          h: preview.h,
+          topY: preview.topY,
+          bottomY: preview.bottomY,
+        });
         p.inventory.ladder -= 1;
+        p.interactionTimer = 0.4;
         this.sound.pickup();
         this._spawnBurst(preview.x, preview.y + 18, 10, "#e6c387");
         this._showFeedback("LADDER PLACED!", "#e6c387");
