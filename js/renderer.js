@@ -32,7 +32,8 @@
         this.env.drawPlatforms(ctx, state.level.platforms, state.level);
         this.env.drawHazards(ctx, state.hazards, state.time);
         this._drawEquipment(ctx, state.equipment, state.time);
-        this._drawExplorers(ctx, state.explorers, state.time);
+        this._drawExplorers(ctx, state.explorers, state.time, state.player);
+        this._drawHiddenPaths(ctx, state.level.hiddenPaths);
         this._drawFlares(ctx, state.flares, state.time);
         this._drawPlacementPreview(ctx, state.placementPreview, state.mode);
         this._drawPlayer(ctx, state.player, state.time);
@@ -248,11 +249,11 @@
       ctx.restore();
     }
 
-    _drawExplorers(ctx, explorers, time) {
+    _drawExplorers(ctx, explorers, time, player) {
       const { COLORS } = CONFIG;
       ctx.save();
       for (const ex of explorers) {
-        if (ex.state === "rescued") continue;
+        if (ex.state === "rescued" || !ex.revealed) continue;
         const isWaiting = ex.state === "waiting";
         const isFollowing = ex.state === "following";
         const bob =
@@ -314,6 +315,17 @@
         if (isWaiting) {
           ctx.fillStyle = `rgba(253, 224, 71, ${0.75 + pulse * 0.25})`;
           ctx.fillText(`HERE! (${ex.name})`, x + 11, y - 8);
+        } else if (ex.injured) {
+          ctx.fillStyle = `rgba(248, 113, 113, ${0.75 + pulse * 0.25})`;
+          ctx.fillText("INJURED", x + 11, y - 8);
+          if (
+            player &&
+            player.onGround &&
+            Math.hypot(player.centerX - ex.centerX, player.centerY - ex.centerY) <= CONFIG.FIRST_AID_RANGE
+          ) {
+            ctx.fillStyle = "#86efac";
+            ctx.fillText("[E] TREAT", x + 11, y - 19);
+          }
         } else if (ex.state === "trapped") {
           ctx.fillStyle = `rgba(251, 113, 133, ${0.65 + pulse * 0.35})`;
           ctx.fillText("HELP!", x + 11, y - 7);
@@ -321,6 +333,29 @@
           ctx.fillStyle = "rgba(74, 222, 128, 0.9)";
           ctx.fillText(ex.name, x + 11, y - 6);
         }
+      }
+      ctx.restore();
+    }
+
+    _drawHiddenPaths(ctx, paths = []) {
+      ctx.save();
+      for (const path of paths) {
+        if (!path.discovered) continue;
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
+        ctx.fillStyle = "rgba(56, 189, 248, 0.9)";
+        ctx.lineWidth = 3;
+        ctx.setLineDash([7, 5]);
+        ctx.beginPath();
+        ctx.moveTo(path.x1, path.y1);
+        ctx.lineTo(path.x2, path.y2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.arc(path.x2, path.y2, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = "bold 9px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(path.label, (path.x1 + path.x2) / 2, (path.y1 + path.y2) / 2 - 8);
       }
       ctx.restore();
     }
@@ -374,6 +409,7 @@
         ? Math.sin(p.walkCycle) * 4
         : 0;
       const deployReach = p.animState === "deploy" ? 4 : 0;
+      const treatReach = p.animState === "treat" ? 3 : 0;
 
       // Mirror around player center based on facing direction
       ctx.translate(p.centerX, p.y + bob);
@@ -391,7 +427,12 @@
 
       // Back arm
       ctx.fillStyle = "#0284c7";
-      ctx.fillRect(-2 - armSwing * 0.6, 13 - ladderReach - deployReach, 5, 11);
+      ctx.fillRect(
+        -2 - armSwing * 0.6,
+        13 - ladderReach - deployReach + treatReach,
+        5,
+        11
+      );
 
       // Torso (rescue suit)
       ctx.fillStyle = COLORS.playerSuit;
@@ -409,7 +450,7 @@
       ctx.fillStyle = "#38bdf8";
       ctx.fillRect(
         2 + armSwing * 0.6,
-        13 + ladderReach - deployReach,
+        13 + ladderReach - deployReach + treatReach,
         5,
         11
       );
@@ -450,7 +491,12 @@
     }
 
     _drawPlacementPreview(ctx, preview, mode) {
-      if (mode !== "playing" || !preview || preview.type === "kit") return;
+      if (
+        mode !== "playing" ||
+        !preview ||
+        preview.type === "kit" ||
+        preview.type === "flashlight"
+      ) return;
       ctx.save();
       ctx.setLineDash([5, 4]);
       ctx.lineWidth = 2;
@@ -509,23 +555,26 @@
       lctx.save();
       lctx.globalCompositeOperation = "destination-out";
 
-      // Player headlamp glow
+      // Player headlamp and selected rescue flashlight
       if (state.player) {
         const px = state.player.centerX + state.player.facing * 26;
         const py = state.player.centerY - 4;
+        const radius = state.player.flashlightOn
+          ? CONFIG.FLASHLIGHT_RADIUS
+          : CONFIG.FLASHLIGHT_IDLE_RADIUS;
         const grad = lctx.createRadialGradient(
           px,
           py,
           12,
           px,
           py,
-          CONFIG.FLASHLIGHT_RADIUS
+          radius
         );
         grad.addColorStop(0, "rgba(0,0,0,1)");
         grad.addColorStop(1, "rgba(0,0,0,0)");
         lctx.fillStyle = grad;
         lctx.beginPath();
-        lctx.arc(px, py, CONFIG.FLASHLIGHT_RADIUS, 0, Math.PI * 2);
+        lctx.arc(px, py, radius, 0, Math.PI * 2);
         lctx.fill();
       }
 
@@ -625,7 +674,14 @@
       const slots = [
         { key: "1", id: "rope", label: "ROPE", color: "#c99b56", qty: player.inventory.rope },
         { key: "2", id: "ladder", label: "LADR", color: "#e6c387", qty: player.inventory.ladder },
-        { key: "3", id: "kit", label: "KIT", color: "#22c55e", qty: player.inventory.kit },
+        { key: "3", id: "kit", label: "AID", color: "#22c55e", qty: player.inventory.kit },
+        {
+          key: "4",
+          id: "flashlight",
+          label: player.flashlightOn ? "LAMP ON" : "LAMP",
+          color: "#38bdf8",
+          qty: player.inventory.flashlight,
+        },
       ];
 
       const startX = 14;
@@ -675,12 +731,18 @@
           ctx.moveTo(x + 23, y + 19);
           ctx.lineTo(x + 33, y + 19);
           ctx.stroke();
-        } else {
+        } else if (slot.id === "kit") {
           ctx.fillStyle = "#f8fafc";
           ctx.fillRect(x + 22, y + 10, 12, 12);
           ctx.fillStyle = slot.color;
           ctx.fillRect(x + 26, y + 12, 4, 8);
           ctx.fillRect(x + 24, y + 14, 8, 4);
+        } else {
+          ctx.fillStyle = slot.color;
+          ctx.beginPath();
+          ctx.arc(x + 28, y + 15, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillRect(x + 24, y + 20, 8, 3);
         }
 
         // Label + quantity
@@ -693,7 +755,7 @@
       ctx.fillStyle = "rgba(148, 163, 184, 0.85)";
       ctx.font = "600 10px system-ui, sans-serif";
       ctx.textAlign = "left";
-      ctx.fillText("[1-3] Select  [E] Use", startX + 3 * (boxW + gap) + 4, startY + 24);
+      ctx.fillText("[1-4] Select  [E] Use", startX + 4 * (boxW + gap) + 4, startY + 24);
       ctx.restore();
     }
 

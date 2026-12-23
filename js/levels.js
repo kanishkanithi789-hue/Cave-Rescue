@@ -61,8 +61,11 @@
         { x: 210, y: 310, h: 166 },
       ],
       explorers: [
-        { x: 710, y: 175, name: "Maya" },
+        { x: 710, y: 175, name: "Maya", injured: true, hidden: true },
         { x: 460, y: 446, name: "Leo" },
+      ],
+      hiddenPaths: [
+        { x1: 315, y1: 245, x2: 365, y2: 318, label: "SIDE PASSAGE" },
       ],
       equipment: [
         { x: 310, y: 155, type: "flare" },
@@ -132,8 +135,11 @@
       ],
       explorers: [
         { x: 720, y: 135, name: "Aria" },
-        { x: 55, y: 252, name: "Sam" },
+        { x: 55, y: 252, name: "Sam", injured: true, hidden: true },
         { x: 620, y: 446, name: "Kai" },
+      ],
+      hiddenPaths: [
+        { x1: 360, y1: 210, x2: 410, y2: 278, label: "FAULT PASSAGE" },
       ],
       equipment: [
         { x: 278, y: 136, type: "flare" },

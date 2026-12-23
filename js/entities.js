@@ -25,13 +25,16 @@
       this.coyoteTimer = 0;
       this.jumpBufferTimer = 0;
       this.interactionTimer = 0;
+      this.interactionKind = null;
+      this.flashlightOn = false;
 
       // Rescue equipment inventory
-      this.selectedSlot = "rope"; // "rope" | "ladder" | "kit"
+      this.selectedSlot = "rope";
       this.inventory = {
         rope: 2,
         ladder: 1,
         kit: 1,
+        flashlight: 1,
       };
     }
 
@@ -53,6 +56,9 @@
       this.name = name || "Explorer";
       // "trapped" | "waiting" | "following" | "rescued"
       this.state = options.state || "trapped";
+      this.injured = Boolean(options.injured);
+      this.hidden = Boolean(options.hidden);
+      this.revealed = !this.hidden;
       this.shirtColor = options.shirtColor || "#fb7185";
       this.facing = options.facing || -1;
       this.bobPhase = options.bobPhase !== undefined ? options.bobPhase : Math.random() * Math.PI * 2;

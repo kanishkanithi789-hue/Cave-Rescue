@@ -20,6 +20,7 @@
         slot1: false,
         slot2: false,
         slot3: false,
+        slot4: false,
         start: false,
         pause: false,
         restart: false,
@@ -61,6 +62,10 @@
             this.keys.up = true;
           } else if (key === "ladder") {
             this.justPressed.slot2 = true;
+          } else if (key === "firstAid") {
+            this.justPressed.slot3 = true;
+          } else if (key === "flashlight") {
+            this.justPressed.slot4 = true;
           } else if (key === "useEquip") {
             this.justPressed.useEquip = true;
           } else if (key === "flare") {
@@ -153,6 +158,9 @@
           break;
         case "Digit3":
           this.justPressed.slot3 = true;
+          break;
+        case "Digit4":
+          this.justPressed.slot4 = true;
           break;
         case "Enter":
           this.justPressed.start = true;

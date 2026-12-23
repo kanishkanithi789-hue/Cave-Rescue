@@ -68,6 +68,15 @@
       this._tone(260, 600, 0.25, "sawtooth", 0.05);
     }
 
+    flashlight() {
+      this._tone(920, 680, 0.07, "square", 0.035);
+    }
+
+    firstAid() {
+      this._tone(390, 620, 0.16, "triangle", 0.07);
+      setTimeout(() => this._tone(620, 820, 0.13, "sine", 0.06), 85);
+    }
+
     hurt() {
       this._tone(180, 75, 0.22, "sawtooth", 0.09);
     }

@@ -116,10 +116,13 @@
       this.state.levelIndex = index;
       this.state.level = Object.assign({}, def, {
         ropes: def.ropes.map((rope) => Object.assign({}, rope)),
+        hiddenPaths: (def.hiddenPaths || []).map((path) =>
+          Object.assign({}, path, { discovered: false })
+        ),
       });
       this.state.player = new Player(def.spawn.x, def.spawn.y);
       this.state.explorers = def.explorers.map(
-        (e) => new TrappedExplorer(e.x, e.y, e.name)
+        (e) => new TrappedExplorer(e.x, e.y, e.name, e)
       );
       this.state.equipment = def.equipment.map(
         (item) => new Equipment(item.x, item.y, item.type)
@@ -217,6 +220,7 @@
       }
 
       this._updatePlayer(dt);
+      this._updateFlashlightDiscoveries();
       this.state.placementPreview = this._computePlacementPreview();
       if (this.state.feedback) {
         this.state.feedback.life -= dt;
@@ -238,6 +242,7 @@
         p.invulnTimer = Math.max(0, p.invulnTimer - dt);
       }
       p.interactionTimer = Math.max(0, p.interactionTimer - dt);
+      if (p.interactionTimer === 0) p.interactionKind = null;
 
       // Check rope or ladder overlap before movement so vertical input can attach.
       const climbHitbox = { x: p.x + 3, y: p.y + 4, w: p.w - 6, h: p.h - 4 };
@@ -303,10 +308,11 @@
         this._spawnBurst(p.centerX, p.y + p.h, 5, "#94a3b8");
       }
 
-      // Select rescue equipment slot with 1 / 2 / 3
+      // Select rescue equipment slot with 1 / 2 / 3 / 4
       if (this.input.consume("slot1")) p.selectedSlot = "rope";
       if (this.input.consume("slot2")) p.selectedSlot = "ladder";
       if (this.input.consume("slot3")) p.selectedSlot = "kit";
+      if (this.input.consume("slot4")) p.selectedSlot = "flashlight";
 
       // Use selected rescue equipment with E
       if (this.input.consume("useEquip")) {
@@ -380,7 +386,7 @@
       } else if (Math.abs(p.vx) > 5) {
         p.animState = "walk";
       } else if (p.interactionTimer > 0) {
-        p.animState = "deploy";
+        p.animState = p.interactionKind === "treat" ? "treat" : "deploy";
       } else {
         p.animState = "idle";
       }
@@ -396,7 +402,12 @@
 
         ex.update(dt, p);
 
-        if ((ex.state === "trapped" || ex.state === "waiting") && rectsOverlap(p, ex)) {
+        if (
+          !ex.injured &&
+          ex.revealed &&
+          (ex.state === "trapped" || ex.state === "waiting") &&
+          rectsOverlap(p, ex)
+        ) {
           ex.state = "following";
           s.score += CONFIG.SCORE_EXPLORER_PICKUP;
           this.sound.pickup();
@@ -415,6 +426,7 @@
             ex.state = "rescued";
             s.score += CONFIG.SCORE_EXPLORER_RESCUE;
             this.sound.rescue();
+            this._showFeedback(`${ex.name.toUpperCase()} RESCUED!`, "#2dd4bf");
             this._spawnBurst(
               s.level.extraction.x + s.level.extraction.w / 2,
               s.level.extraction.y + s.level.extraction.h / 2,
@@ -437,6 +449,31 @@
       }
     }
 
+    _updateFlashlightDiscoveries() {
+      const { player, level, explorers } = this.state;
+      if (!player.flashlightOn) return;
+
+      const radius = CONFIG.FLASHLIGHT_RADIUS;
+      for (const explorer of explorers) {
+        if (explorer.hidden && !explorer.revealed &&
+            Math.hypot(player.centerX - explorer.centerX, player.centerY - explorer.centerY) <= radius) {
+          explorer.revealed = true;
+          this._spawnBurst(explorer.centerX, explorer.centerY, 8, "#fbbf24");
+        }
+      }
+
+      for (const path of level.hiddenPaths || []) {
+        const x = (path.x1 + path.x2) / 2;
+        const y = (path.y1 + path.y2) / 2;
+        if (!path.discovered &&
+            Math.hypot(player.centerX - x, player.centerY - y) <= radius) {
+          path.discovered = true;
+          this._spawnBurst(x, y, 8, "#38bdf8");
+          this._showFeedback(`${path.label} REVEALED`, "#38bdf8");
+        }
+      }
+    }
+
     _showFeedback(text, color = "#2dd4bf") {
       this.state.feedback = { text, color, life: 1.25, maxLife: 1.25 };
     }
@@ -446,11 +483,12 @@
       const p = s.player;
       const slot = p.selectedSlot;
 
+      if (slot === "flashlight") {
+        return { type: "flashlight", valid: p.inventory.flashlight > 0 };
+      }
+
       if (slot === "kit") {
-        return {
-          type: "kit",
-          valid: p.inventory.kit > 0 && p.health < p.maxHealth,
-        };
+        return { type: "kit", valid: p.inventory.kit > 0 };
       }
 
       const qty = p.inventory[slot] || 0;
@@ -546,11 +584,70 @@
     _useSelectedEquipment() {
       const s = this.state;
       const p = s.player;
-      const preview = this._computePlacementPreview();
-      const slot = preview.type;
+      const slot = p.selectedSlot;
 
-      if (!p.inventory[slot] || p.inventory[slot] <= 0) {
-        this._showFeedback(`NO ${slot.toUpperCase()} LEFT`, "#ef4444");
+      if (slot === "flashlight") {
+        if (p.inventory.flashlight <= 0) {
+          this._showFeedback("NO FLASHLIGHT", "#ef4444");
+          return;
+        }
+        p.flashlightOn = !p.flashlightOn;
+        p.interactionTimer = 0.25;
+        p.interactionKind = "flashlight";
+        this.sound.flashlight();
+        this._showFeedback(
+          p.flashlightOn ? "FLASHLIGHT ON - SEARCHING CAVE" : "FLASHLIGHT OFF",
+          "#38bdf8"
+        );
+        return;
+      }
+
+      if (slot === "kit") {
+        if (p.inventory.kit <= 0) {
+          this._showFeedback("NO FIRST AID KITS LEFT", "#ef4444");
+          return;
+        }
+
+        if (!p.onGround) {
+          this._showFeedback("STAND TO TREAT AN EXPLORER", "#ef4444");
+          return;
+        }
+
+        const target = s.explorers
+          .filter((explorer) =>
+            explorer.injured &&
+            explorer.revealed &&
+            (explorer.state === "trapped" || explorer.state === "waiting")
+          )
+          .map((explorer) => ({
+            explorer,
+            distance: Math.hypot(p.centerX - explorer.centerX, p.centerY - explorer.centerY),
+          }))
+          .filter(({ distance }) => distance <= CONFIG.FIRST_AID_RANGE)
+          .sort((a, b) => a.distance - b.distance)[0];
+
+        if (!target) {
+          this._showFeedback("MOVE CLOSER TO AN INJURED EXPLORER", "#ef4444");
+          return;
+        }
+
+        target.explorer.injured = false;
+        target.explorer.state = "waiting";
+        p.inventory.kit -= 1;
+        p.interactionTimer = 0.65;
+        p.interactionKind = "treat";
+        s.score += CONFIG.SCORE_EXPLORER_TREATED;
+        this.sound.firstAid();
+        this._spawnBurst(target.explorer.centerX, target.explorer.centerY, 14, "#4ade80");
+        this._showFeedback(`${target.explorer.name.toUpperCase()} STABILIZED - LEAD THEM TO EXIT`, "#4ade80");
+        return;
+      }
+
+      const preview = this._computePlacementPreview();
+      const equipmentSlot = preview.type;
+
+      if (!p.inventory[equipmentSlot] || p.inventory[equipmentSlot] <= 0) {
+        this._showFeedback(`NO ${equipmentSlot.toUpperCase()} LEFT`, "#ef4444");
         return;
       }
 
@@ -559,13 +656,13 @@
         return;
       }
 
-      if (slot === "rope") {
+      if (equipmentSlot === "rope") {
         s.level.ropes.push({ kind: "rope", x: preview.x, y: preview.y, h: preview.h });
         p.inventory.rope -= 1;
         this.sound.pickup();
         this._spawnBurst(preview.x, preview.y, 10, "#c99b56");
         this._showFeedback("ROPE DEPLOYED!", "#c99b56");
-      } else if (slot === "ladder") {
+      } else if (equipmentSlot === "ladder") {
         s.level.ropes.push({
           kind: "ladder",
           x: preview.x,
@@ -579,12 +676,6 @@
         this.sound.pickup();
         this._spawnBurst(preview.x, preview.y + 18, 10, "#e6c387");
         this._showFeedback("LADDER PLACED!", "#e6c387");
-      } else if (slot === "kit") {
-        p.health = Math.min(p.maxHealth, p.health + 35);
-        p.inventory.kit -= 1;
-        this.sound.rescue();
-        this._spawnBurst(p.centerX, p.centerY, 12, "#22c55e");
-        this._showFeedback("RESCUE KIT USED (+35 HP)", "#22c55e");
       }
     }
 
@@ -606,7 +697,6 @@
 
           if (item.type === "medkit" || item.type === "kit") {
             p.inventory.kit += item.quantity;
-            p.health = Math.min(p.maxHealth, p.health + 25);
             this._spawnBurst(item.x + 10, item.y + 10, 10, "#22c55e");
           } else if (item.type === "rope") {
             p.inventory.rope += item.quantity;
