@@ -359,29 +359,73 @@
     }
 
     /**
-     * Draw interactive cave doors that unlock via switches or pressure plates.
+     * Draw interactive cave doors with smooth upward sliding open animation.
      */
     drawDoors(ctx, doors, time) {
       if (!doors || doors.length === 0) return;
       ctx.save();
       for (const d of doors) {
-        if (d.open) {
-          ctx.strokeStyle = "rgba(74, 222, 128, 0.3)";
+        const prog = d.openProgress || 0;
+        if (prog >= 1) {
+          ctx.strokeStyle = "rgba(74, 222, 128, 0.25)";
           ctx.lineWidth = 2;
           ctx.setLineDash([4, 4]);
           ctx.strokeRect(d.x, d.y, d.w, d.h);
           ctx.setLineDash([]);
           continue;
         }
+        const curH = Math.max(0, d.h * (1 - prog));
         ctx.fillStyle = "#475569";
-        ctx.fillRect(d.x, d.y, d.w, d.h);
-        ctx.strokeStyle = "#f59e0b";
+        ctx.fillRect(d.x, d.y, d.w, curH);
+        ctx.strokeStyle = d.open ? "#4ade80" : "#f59e0b";
         ctx.lineWidth = 2;
-        ctx.strokeRect(d.x, d.y, d.w, d.h);
-        const pulse = 0.5 + 0.5 * Math.sin(time * 4);
-        ctx.fillStyle = `rgba(245, 158, 11, ${0.45 + pulse * 0.4})`;
+        ctx.strokeRect(d.x, d.y, d.w, curH);
+        if (curH > 12) {
+          const pulse = 0.5 + 0.5 * Math.sin(time * 4);
+          ctx.fillStyle = d.open
+            ? `rgba(74, 222, 128, ${0.5 + pulse * 0.4})`
+            : `rgba(245, 158, 11, ${0.45 + pulse * 0.4})`;
+          ctx.beginPath();
+          ctx.arc(d.x + d.w / 2, d.y + curH / 2, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    /**
+     * Draw mechanical moving platforms and their guide rails.
+     */
+    drawMovingPlatforms(ctx, platforms, time) {
+      if (!platforms || platforms.length === 0) return;
+      ctx.save();
+      for (const mp of platforms) {
+        // Guide rail
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.28)";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
         ctx.beginPath();
-        ctx.arc(d.x + d.w / 2, d.y + d.h / 2, 4, 0, Math.PI * 2);
+        ctx.moveTo(mp.startX + mp.w / 2, mp.startY + mp.h / 2);
+        ctx.lineTo(mp.endX + mp.w / 2, mp.endY + mp.h / 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Platform body
+        ctx.fillStyle = "#334155";
+        ctx.fillRect(mp.x, mp.y, mp.w, mp.h);
+        ctx.fillStyle = mp.active ? "#38bdf8" : "#64748b";
+        ctx.fillRect(mp.x, mp.y, mp.w, 4);
+        ctx.strokeStyle = mp.active ? "#0ea5e9" : "#475569";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(mp.x, mp.y, mp.w, mp.h);
+
+        // Status indicator light
+        const pulse = mp.active ? 0.6 + 0.4 * Math.sin(time * 5) : 0.3;
+        ctx.fillStyle = mp.active
+          ? `rgba(56, 189, 248, ${pulse})`
+          : "rgba(245, 158, 11, 0.5)";
+        ctx.beginPath();
+        ctx.arc(mp.x + mp.w / 2, mp.y + mp.h / 2 + 1, 3, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();

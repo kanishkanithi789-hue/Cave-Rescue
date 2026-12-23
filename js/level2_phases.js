@@ -160,6 +160,12 @@
         { x: 715, y: 125, name: "Aria" },
         { x: 390, y: 345, name: "Eli" },
       ],
+      movingPlatforms: [
+        { startX: 160, startY: 320, endX: 480, endY: 320, w: 72, h: 16, speed: 75, active: false, triggerId: "plat4" },
+      ],
+      switches: [
+        { id: "sw4", kind: "plate", x: 225, y: 192, w: 30, h: 8, targetId: "plat4" },
+      ],
       hiddenPaths: [],
       equipment: [
         { x: 230, y: 170, type: "ladder" },

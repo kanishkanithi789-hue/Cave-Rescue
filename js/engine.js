@@ -132,7 +132,18 @@
           Object.assign({}, sw, { active: false })
         ),
         doors: (def.doors || []).map((d) =>
-          Object.assign({}, d, { open: false })
+          Object.assign({}, d, { open: false, openProgress: 0 })
+        ),
+        movingPlatforms: (def.movingPlatforms || []).map((mp) =>
+          Object.assign({}, mp, {
+            x: mp.startX,
+            y: mp.startY,
+            t: 0,
+            dir: 1,
+            dx: 0,
+            dy: 0,
+            active: mp.active !== false,
+          })
         ),
       });
       this.state.player = new Player(def.spawn.x, def.spawn.y);
@@ -234,8 +245,10 @@
         return;
       }
 
+      this._updateMovingPlatforms(dt);
       this._updatePlayer(dt);
       this._updateSwitches();
+      this._updateDoorAnimations(dt);
       this._updateFlashlightDiscoveries();
       this.state.placementPreview = this._computePlacementPreview();
       if (this.state.feedback) {
@@ -345,9 +358,9 @@
 
       // Move X + resolve horizontal collisions
       p.x += p.vx * dt;
-      const solidObstacles = s.level.platforms.concat(
-        (s.level.doors || []).filter((d) => !d.open)
-      );
+      const solidObstacles = s.level.platforms
+        .concat((s.level.movingPlatforms || []))
+        .concat((s.level.doors || []).filter((d) => d.openProgress < 0.85));
       for (const plat of solidObstacles) {
         if (rectsOverlap(p, plat)) {
           if (p.vx > 0) p.x = plat.x - p.w;
@@ -496,6 +509,52 @@
       return "C";
     }
 
+      _updateMovingPlatforms(dt) {
+        const s = this.state;
+        const p = s.player;
+        const list = s.level.movingPlatforms || [];
+        for (const mp of list) {
+          mp.dx = 0;
+          mp.dy = 0;
+          if (!mp.active) continue;
+
+          const prevX = mp.x;
+          const prevY = mp.y;
+          const dist = Math.hypot(mp.endX - mp.startX, mp.endY - mp.startY) || 1;
+          mp.t += (mp.speed / dist) * dt * mp.dir;
+          if (mp.t >= 1) {
+            mp.t = 1;
+            mp.dir = -1;
+          } else if (mp.t <= 0) {
+            mp.t = 0;
+            mp.dir = 1;
+          }
+          mp.x = mp.startX + (mp.endX - mp.startX) * mp.t;
+          mp.y = mp.startY + (mp.endY - mp.startY) * mp.t;
+          mp.dx = mp.x - prevX;
+          mp.dy = mp.y - prevY;
+
+          // Carry player if standing on top of the moving platform
+          const onTop =
+            p.x + p.w > mp.x &&
+            p.x < mp.x + mp.w &&
+            Math.abs(p.y + p.h - prevY) <= 6 &&
+            p.vy >= 0;
+          if (onTop) {
+            p.x += mp.dx;
+            p.y += mp.dy;
+          }
+        }
+      }
+
+      _updateDoorAnimations(dt) {
+        for (const d of this.state.level.doors || []) {
+          if (d.open && d.openProgress < 1) {
+            d.openProgress = Math.min(1, d.openProgress + dt * 2.2);
+          }
+        }
+      }
+
       _updateSwitches() {
         const s = this.state;
         const p = s.player;
@@ -542,6 +601,14 @@
             this.sound.rescue();
             this._spawnBurst(door.x + door.w / 2, door.y + door.h / 2, 16, "#4ade80");
             this._showFeedback("CAVE DOOR UNLOCKED!", "#4ade80");
+          }
+        }
+
+        // Activate any linked moving platform
+        for (const mp of this.state.level.movingPlatforms || []) {
+          if (mp.triggerId && mp.triggerId === sw.targetId) {
+            mp.active = true;
+            this._showFeedback("PLATFORM ACTIVATED!", "#38bdf8");
           }
         }
       }
