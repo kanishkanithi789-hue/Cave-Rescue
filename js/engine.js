@@ -128,6 +128,12 @@
         hiddenPaths: (def.hiddenPaths || []).map((path) =>
           Object.assign({}, path, { discovered: false })
         ),
+        switches: (def.switches || []).map((sw) =>
+          Object.assign({}, sw, { active: false })
+        ),
+        doors: (def.doors || []).map((d) =>
+          Object.assign({}, d, { open: false })
+        ),
       });
       this.state.player = new Player(def.spawn.x, def.spawn.y);
       this.state.explorers = def.explorers.map(
@@ -229,6 +235,7 @@
       }
 
       this._updatePlayer(dt);
+      this._updateSwitches();
       this._updateFlashlightDiscoveries();
       this.state.placementPreview = this._computePlacementPreview();
       if (this.state.feedback) {
@@ -338,7 +345,10 @@
 
       // Move X + resolve horizontal collisions
       p.x += p.vx * dt;
-      for (const plat of s.level.platforms) {
+      const solidObstacles = s.level.platforms.concat(
+        (s.level.doors || []).filter((d) => !d.open)
+      );
+      for (const plat of solidObstacles) {
         if (rectsOverlap(p, plat)) {
           if (p.vx > 0) p.x = plat.x - p.w;
           else if (p.vx < 0) p.x = plat.x + plat.w;
@@ -348,7 +358,7 @@
       // Move Y + resolve vertical collisions
       p.y += p.vy * dt;
       p.onGround = false;
-      for (const plat of s.level.platforms) {
+      for (const plat of solidObstacles) {
         const isLadderEndpoint =
           p.onRope &&
           p.climbKind === "ladder" &&
@@ -486,7 +496,57 @@
       return "C";
     }
 
-    _updateFlashlightDiscoveries() {
+      _updateSwitches() {
+        const s = this.state;
+        const p = s.player;
+        const switches = s.level.switches || [];
+        const doors = s.level.doors || [];
+        if (switches.length === 0) return;
+
+        for (const sw of switches) {
+          if (sw.active) continue;
+          if (sw.kind === "plate" && rectsOverlap(p, sw)) {
+            this._activateSwitch(sw, switches, doors);
+          }
+        }
+      }
+
+      _activateSwitch(sw, switches, doors) {
+        if (sw.sequenceOrder) {
+          const expected =
+            switches.filter((x) => x.sequenceOrder && x.active).length + 1;
+          if (sw.sequenceOrder !== expected) {
+            for (const x of switches) {
+              if (x.sequenceOrder) x.active = false;
+            }
+            this.sound.hurt();
+            this._showFeedback("WRONG SEQUENCE - RESET!", "#ef4444");
+            return;
+          }
+        }
+
+        sw.active = true;
+        this.sound.pickup();
+        this._spawnBurst(sw.x + sw.w / 2, sw.y + sw.h / 2, 10, "#2dd4bf");
+        this._showFeedback(
+          sw.kind === "plate" ? "PRESSURE PLATE ACTIVATED" : "SWITCH ACTIVATED",
+          "#2dd4bf"
+        );
+
+        // Open any door whose required switches are all active
+        for (const door of doors) {
+          if (door.open) continue;
+          const req = switches.filter((x) => x.targetId === door.id);
+          if (req.length > 0 && req.every((x) => x.active)) {
+            door.open = true;
+            this.sound.rescue();
+            this._spawnBurst(door.x + door.w / 2, door.y + door.h / 2, 16, "#4ade80");
+            this._showFeedback("CAVE DOOR UNLOCKED!", "#4ade80");
+          }
+        }
+      }
+
+      _updateFlashlightDiscoveries() {
       const { player, level, explorers } = this.state;
       if (!player.flashlightOn) return;
 

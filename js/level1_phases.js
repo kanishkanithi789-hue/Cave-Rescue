@@ -155,6 +155,8 @@
       ],
       explorers: [{ x: 600, y: 446, name: "Tessa" }],
       hiddenPaths: [],
+      doors: [{ id: "d1", x: 370, y: 120, w: 20, h: 90 }],
+      switches: [{ id: "s1", kind: "plate", x: 205, y: 312, w: 32, h: 8, targetId: "d1" }],
       equipment: [
         { x: 310, y: 165, type: "rope" },
         { x: 520, y: 260, type: "oxygen" },

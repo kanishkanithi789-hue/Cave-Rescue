@@ -343,6 +343,11 @@
         { x: 705, y: 135, name: "Aria", injured: true, hidden: true },
         { x: 550, y: 360, name: "Kai" },
       ],
+      doors: [{ id: "d2", x: 345, y: 219, w: 22, h: 76 }],
+      switches: [
+        { id: "s2a", kind: "plate", x: 245, y: 287, w: 32, h: 8, sequenceOrder: 1, targetId: "d2" },
+        { id: "s2b", kind: "plate", x: 515, y: 257, w: 32, h: 8, sequenceOrder: 2, targetId: "d2" },
+      ],
       hiddenPaths: [{ x1: 375, y1: 290, x2: 475, y2: 268, label: "SEALED DOOR" }],
       equipment: [
         { x: 265, y: 265, type: "ladder" },

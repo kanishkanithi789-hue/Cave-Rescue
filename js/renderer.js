@@ -30,6 +30,8 @@
         this.env.drawExtractionZone(ctx, state.level.extraction, state.time);
         this.env.drawRopes(ctx, state.level.ropes);
         this.env.drawPlatforms(ctx, state.level.platforms, state.level);
+        this.env.drawDoors(ctx, state.level.doors, state.time);
+        this.env.drawSwitches(ctx, state.level.switches, state.time);
         this.env.drawWater(ctx, state.level.water, state.time);
         this.env.drawHazards(ctx, state.hazards, state.time);
         this._drawEquipment(ctx, state.equipment, state.time);

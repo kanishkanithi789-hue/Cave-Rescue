@@ -359,6 +359,79 @@
     }
 
     /**
+     * Draw interactive cave doors that unlock via switches or pressure plates.
+     */
+    drawDoors(ctx, doors, time) {
+      if (!doors || doors.length === 0) return;
+      ctx.save();
+      for (const d of doors) {
+        if (d.open) {
+          ctx.strokeStyle = "rgba(74, 222, 128, 0.3)";
+          ctx.lineWidth = 2;
+          ctx.setLineDash([4, 4]);
+          ctx.strokeRect(d.x, d.y, d.w, d.h);
+          ctx.setLineDash([]);
+          continue;
+        }
+        ctx.fillStyle = "#475569";
+        ctx.fillRect(d.x, d.y, d.w, d.h);
+        ctx.strokeStyle = "#f59e0b";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(d.x, d.y, d.w, d.h);
+        const pulse = 0.5 + 0.5 * Math.sin(time * 4);
+        ctx.fillStyle = `rgba(245, 158, 11, ${0.45 + pulse * 0.4})`;
+        ctx.beginPath();
+        ctx.arc(d.x + d.w / 2, d.y + d.h / 2, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    /**
+     * Draw interactive lever switches and pressure plates.
+     */
+    drawSwitches(ctx, switches, time) {
+      if (!switches || switches.length === 0) return;
+      ctx.save();
+      for (const sw of switches) {
+        const color = sw.active ? "#2dd4bf" : "#f59e0b";
+        if (sw.kind === "plate") {
+          const offset = sw.active ? 4 : 0;
+          ctx.fillStyle = color;
+          ctx.fillRect(sw.x, sw.y + offset, sw.w, sw.h - offset);
+          ctx.strokeStyle = "#e2e8f0";
+          ctx.lineWidth = 1;
+          ctx.strokeRect(sw.x, sw.y + offset, sw.w, sw.h - offset);
+        } else {
+          // Lever switch
+          ctx.fillStyle = "#334155";
+          ctx.fillRect(sw.x, sw.y + sw.h - 6, sw.w, 6);
+          ctx.strokeStyle = color;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          const baseX = sw.x + sw.w / 2;
+          const baseY = sw.y + sw.h - 6;
+          const tipX = baseX + (sw.active ? 9 : -9);
+          ctx.moveTo(baseX, baseY);
+          ctx.lineTo(tipX, sw.y + 4);
+          ctx.stroke();
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(tipX, sw.y + 4, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (sw.sequenceOrder) {
+          const glow = 0.7 + 0.3 * Math.sin(time * 4);
+          ctx.fillStyle = sw.active ? "#4ade80" : `rgba(253, 224, 71, ${glow})`;
+          ctx.font = "bold 9px system-ui, sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(`#${sw.sequenceOrder}`, sw.x + sw.w / 2, sw.y - 5);
+        }
+      }
+      ctx.restore();
+    }
+
+    /**
      * Draw animated underground water pools for flooded Level 2 chambers.
      */
     drawWater(ctx, pools, time) {
