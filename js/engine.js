@@ -285,6 +285,16 @@
         this._spawnBurst(p.centerX, p.y + p.h, 5, "#94a3b8");
       }
 
+      // Select rescue equipment slot with 1 / 2 / 3
+      if (this.input.consume("slot1")) p.selectedSlot = "rope";
+      if (this.input.consume("slot2")) p.selectedSlot = "ladder";
+      if (this.input.consume("slot3")) p.selectedSlot = "kit";
+
+      // Use selected rescue equipment with E
+      if (this.input.consume("useEquip")) {
+        this._useSelectedEquipment();
+      }
+
       // Drop flare
       if (this.input.consume("flare") && p.flares > 0) {
         p.flares -= 1;
@@ -386,20 +396,64 @@
       }
     }
 
+    _useSelectedEquipment() {
+      const s = this.state;
+      const p = s.player;
+      const slot = p.selectedSlot;
+
+      if (!p.inventory[slot] || p.inventory[slot] <= 0) return;
+
+      if (slot === "rope") {
+        // Deploy a climbable rope downward from the player's position
+        const maxLen = Math.min(130, 476 - p.centerY);
+        if (maxLen < 24) return;
+        s.level.ropes.push({ x: Math.round(p.centerX), y: Math.round(p.centerY), h: Math.round(maxLen) });
+        p.inventory.rope -= 1;
+        this.sound.pickup();
+        this._spawnBurst(p.centerX, p.centerY, 8, "#c99b56");
+      } else if (slot === "ladder") {
+        // Place a sturdy vertical ladder climbable up/down from player
+        const maxLen = Math.min(100, 476 - p.centerY);
+        if (maxLen < 24) return;
+        s.level.ropes.push({ x: Math.round(p.centerX), y: Math.round(p.centerY - 40), h: Math.round(maxLen + 40) });
+        p.inventory.ladder -= 1;
+        this.sound.pickup();
+        this._spawnBurst(p.centerX, p.centerY, 8, "#e6c387");
+      } else if (slot === "kit") {
+        if (p.health >= p.maxHealth) return;
+        p.health = Math.min(p.maxHealth, p.health + 35);
+        p.inventory.kit -= 1;
+        this.sound.rescue();
+        this._spawnBurst(p.centerX, p.centerY, 12, "#22c55e");
+      }
+    }
+
     _updateEquipment() {
       const s = this.state;
       const p = s.player;
 
       for (const item of s.equipment) {
         if (item.collected) continue;
-        if (rectsOverlap(p, item)) {
+        const dist = Math.hypot(
+          p.centerX - (item.x + item.w / 2),
+          p.centerY - (item.y + item.h / 2)
+        );
+        if (rectsOverlap(p, item) || dist <= item.range) {
           item.collected = true;
+          item.used = true;
           s.score += CONFIG.SCORE_EQUIPMENT;
           this.sound.pickup();
 
-          if (item.type === "medkit") {
-            p.health = Math.min(p.maxHealth, p.health + 35);
+          if (item.type === "medkit" || item.type === "kit") {
+            p.inventory.kit += item.quantity;
+            p.health = Math.min(p.maxHealth, p.health + 25);
             this._spawnBurst(item.x + 10, item.y + 10, 10, "#22c55e");
+          } else if (item.type === "rope") {
+            p.inventory.rope += item.quantity;
+            this._spawnBurst(item.x + 10, item.y + 10, 10, "#c99b56");
+          } else if (item.type === "ladder") {
+            p.inventory.ladder += item.quantity;
+            this._spawnBurst(item.x + 10, item.y + 10, 10, "#e6c387");
           } else if (item.type === "flare") {
             p.flares += 2;
             this._spawnBurst(item.x + 10, item.y + 10, 10, "#fb923c");

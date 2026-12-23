@@ -16,6 +16,10 @@
       this.justPressed = {
         jump: false,
         flare: false,
+        useEquip: false,
+        slot1: false,
+        slot2: false,
+        slot3: false,
         start: false,
         pause: false,
         restart: false,
@@ -133,6 +137,18 @@
         case "KeyF":
           this.keys.flare = true;
           this.justPressed.flare = true;
+          break;
+        case "KeyE":
+          this.justPressed.useEquip = true;
+          break;
+        case "Digit1":
+          this.justPressed.slot1 = true;
+          break;
+        case "Digit2":
+          this.justPressed.slot2 = true;
+          break;
+        case "Digit3":
+          this.justPressed.slot3 = true;
           break;
         case "Enter":
           this.justPressed.start = true;

@@ -549,6 +549,86 @@
       ctx.fillStyle = COLORS.amber;
       ctx.fillText(`SCORE: ${state.score}`, 784, 18);
 
+      // Bottom-left equipment slot bar
+      this._drawEquipmentBar(ctx, state.player);
+
+      ctx.restore();
+    }
+
+    _drawEquipmentBar(ctx, player) {
+      if (!player || !player.inventory) return;
+      const slots = [
+        { key: "1", id: "rope", label: "ROPE", color: "#c99b56", qty: player.inventory.rope },
+        { key: "2", id: "ladder", label: "LADR", color: "#e6c387", qty: player.inventory.ladder },
+        { key: "3", id: "kit", label: "KIT", color: "#22c55e", qty: player.inventory.kit },
+      ];
+
+      const startX = 14;
+      const startY = this.height - 54;
+      const boxW = 58;
+      const boxH = 40;
+      const gap = 8;
+
+      ctx.save();
+      slots.forEach((slot, i) => {
+        const x = startX + i * (boxW + gap);
+        const y = startY;
+        const selected = player.selectedSlot === slot.id;
+
+        ctx.fillStyle = selected ? "rgba(30, 41, 59, 0.92)" : "rgba(10, 14, 22, 0.78)";
+        ctx.strokeStyle = selected ? "#f59e0b" : "rgba(148, 163, 184, 0.3)";
+        ctx.lineWidth = selected ? 2 : 1;
+        ctx.beginPath();
+        ctx.roundRect(x, y, boxW, boxH, 6);
+        ctx.fill();
+        ctx.stroke();
+
+        // Key badge
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "bold 9px system-ui, sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText(slot.key, x + 5, y + 11);
+
+        // Mini icon
+        if (slot.id === "rope") {
+          ctx.strokeStyle = slot.color;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(x + 28, y + 8);
+          ctx.lineTo(x + 28, y + 24);
+          ctx.stroke();
+        } else if (slot.id === "ladder") {
+          ctx.strokeStyle = slot.color;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(x + 23, y + 8);
+          ctx.lineTo(x + 23, y + 24);
+          ctx.moveTo(x + 33, y + 8);
+          ctx.lineTo(x + 33, y + 24);
+          ctx.moveTo(x + 23, y + 13);
+          ctx.lineTo(x + 33, y + 13);
+          ctx.moveTo(x + 23, y + 19);
+          ctx.lineTo(x + 33, y + 19);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = "#f8fafc";
+          ctx.fillRect(x + 22, y + 10, 12, 12);
+          ctx.fillStyle = slot.color;
+          ctx.fillRect(x + 26, y + 12, 4, 8);
+          ctx.fillRect(x + 24, y + 14, 8, 4);
+        }
+
+        // Label + quantity
+        ctx.fillStyle = slot.qty > 0 ? "#e2e8f0" : "#64748b";
+        ctx.font = "bold 9px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`${slot.label} x${slot.qty}`, x + boxW / 2, y + 34);
+      });
+
+      ctx.fillStyle = "rgba(148, 163, 184, 0.85)";
+      ctx.font = "600 10px system-ui, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText("[1-3] Select  [E] Use", startX + 3 * (boxW + gap) + 4, startY + 24);
       ctx.restore();
     }
 

@@ -23,6 +23,14 @@
       this.animState = "idle"; // "idle" | "walk" | "jump" | "fall" | "climb"
       this.coyoteTimer = 0;
       this.jumpBufferTimer = 0;
+
+      // Rescue equipment inventory
+      this.selectedSlot = "rope"; // "rope" | "ladder" | "kit"
+      this.inventory = {
+        rope: 2,
+        ladder: 1,
+        kit: 1,
+      };
     }
 
     get centerX() {
@@ -75,12 +83,15 @@
   }
 
   class Equipment {
-    constructor(x, y, type) {
+    constructor(x, y, type, options = {}) {
       this.x = x;
       this.y = y;
       this.w = 20;
       this.h = 20;
-      this.type = type; // "medkit" | "flare" | "oxygen"
+      this.type = type; // "medkit" | "flare" | "oxygen" | "rope" | "ladder" | "kit"
+      this.quantity = options.quantity || 1;
+      this.range = options.range || 32;
+      this.used = false;
       this.collected = false;
       this.bobPhase = Math.random() * Math.PI * 2;
     }
