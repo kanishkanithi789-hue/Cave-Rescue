@@ -401,6 +401,14 @@
         { x: 55, y: 252, name: "Sam", injured: true, hidden: true },
         { x: 620, y: 375, name: "Kai" },
       ],
+      doors: [{ id: "d_core", x: 590, y: 90, w: 22, h: 75 }],
+      movingPlatforms: [
+        { startX: 165, startY: 360, endX: 430, endY: 360, w: 68, h: 16, speed: 80, active: false, triggerId: "d_core" },
+      ],
+      switches: [
+        { id: "sc1", kind: "plate", x: 250, y: 287, w: 30, h: 8, sequenceOrder: 1, targetId: "d_core" },
+        { id: "sc2", kind: "plate", x: 475, y: 262, w: 30, h: 8, sequenceOrder: 2, targetId: "d_core" },
+      ],
       hiddenPaths: [{ x1: 360, y1: 210, x2: 410, y2: 278, label: "CORE PASSAGE" }],
       equipment: [
         { x: 278, y: 136, type: "flare" },
