@@ -659,11 +659,12 @@
       ctx.fillStyle = COLORS.flareItem;
       ctx.fillText(`FLARES: ${state.player.flares}`, 435, 18);
 
-      // Timer
+      // Timer with flashing emergency warning at <= 20s
       const timeLeft = Math.max(0, Math.ceil(state.timeRemaining));
-      ctx.fillStyle = timeLeft <= 20 ? COLORS.danger : COLORS.text;
+      const urgent = timeLeft <= 20 && Math.floor(state.time * 4) % 2 === 0;
+      ctx.fillStyle = urgent ? "#fca5a5" : timeLeft <= 20 ? COLORS.danger : COLORS.text;
       ctx.textAlign = "right";
-      ctx.fillText(`TIME: ${timeLeft}s`, 650, 18);
+      ctx.fillText(timeLeft <= 20 ? `⚠ ${timeLeft}s` : `TIME: ${timeLeft}s`, 650, 18);
 
       // Score
       ctx.fillStyle = COLORS.amber;

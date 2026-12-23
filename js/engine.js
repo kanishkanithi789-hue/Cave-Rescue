@@ -249,8 +249,14 @@
 
       if (s.mode !== "playing") return;
 
-      // Countdown timer
+      // Countdown timer with 20s warning alert
+      const prevSec = Math.ceil(s.timeRemaining);
       s.timeRemaining -= dt;
+      const curSec = Math.ceil(s.timeRemaining);
+      if (curSec === 20 && prevSec > 20) {
+        this.sound.hurt();
+        this._showFeedback("EMERGENCY: 20 SECONDS LEFT!", "#ef4444");
+      }
       if (s.timeRemaining <= 0) {
         s.timeRemaining = 0;
         this._triggerGameOver("Time expired before all explorers were extracted.");
@@ -494,8 +500,16 @@
       const allRescued = s.explorers.every((e) => e.state === "rescued");
       if (allRescued) {
         const bonus = Math.round(s.timeRemaining) * CONFIG.SCORE_TIME_BONUS_PER_SEC;
-        s.lastTimeBonus = bonus;
-        s.score += bonus;
+        const isLevel2 = String(s.level.id || "").startsWith("2-");
+        const spareGear =
+          (s.player.inventory.rope || 0) +
+          (s.player.inventory.ladder || 0) +
+          (s.player.inventory.kit || 0);
+        const conservationBonus = isLevel2 ? spareGear * 50 : 0;
+        const multiplier = isLevel2 && s.timeRemaining >= 25 ? 1.5 : 1;
+        const totalBonus = Math.round((bonus + conservationBonus) * multiplier);
+        s.lastTimeBonus = totalBonus;
+        s.score += totalBonus;
         this.sound.levelComplete();
 
         const phaseCount = (CR.LEVEL1_PHASES || []).length;
