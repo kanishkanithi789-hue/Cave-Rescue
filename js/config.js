@@ -32,6 +32,7 @@
     SCORE_EXPLORER_TREATED: 75,
     SCORE_EXPLORER_RESCUE: 250,
     SCORE_TIME_BONUS_PER_SEC: 10,
+    PENALTY_EQUIPMENT_USE: 15,
 
     // Fixed-ish timestep clamp
     MAX_DT: 0.05,

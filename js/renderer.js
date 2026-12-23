@@ -53,6 +53,8 @@
           "Press P / Esc to resume or R to restart level",
           COLORS.amber
         );
+      } else if (state.mode === "level1_complete") {
+        this._drawLevel1Summary(ctx, state);
       } else if (state.mode === "level_complete") {
         this._drawOverlayCard(
           ctx,
@@ -799,6 +801,66 @@
       ctx.fillStyle = "#0b0e14";
       ctx.font = "800 16px system-ui, sans-serif";
       ctx.fillText("PRESS ENTER / CLICK", this.width / 2, 346);
+      ctx.restore();
+    }
+
+    _drawLevel1Summary(ctx, state) {
+      ctx.save();
+      ctx.fillStyle = "rgba(6, 9, 15, 0.82)";
+      ctx.fillRect(0, 0, this.width, this.height);
+
+      ctx.fillStyle = "rgba(15, 23, 42, 0.96)";
+      ctx.strokeStyle = CONFIG.COLORS.teal;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.roundRect(this.width / 2 - 235, this.height / 2 - 125, 470, 250, 14);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.textAlign = "center";
+      ctx.fillStyle = CONFIG.COLORS.amber;
+      ctx.font = "700 12px system-ui, sans-serif";
+      ctx.fillText("ALL 10 PHASES COMPLETED", this.width / 2, this.height / 2 - 90);
+
+      ctx.fillStyle = CONFIG.COLORS.teal;
+      ctx.font = "800 28px system-ui, sans-serif";
+      ctx.fillText("LEVEL 1 COMPLETE!", this.width / 2, this.height / 2 - 58);
+
+      // Stats rows
+      ctx.font = "600 15px system-ui, sans-serif";
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillText(
+        `Explorers Rescued: ${state.level1Rescued}   |   Time Saved: ${state.level1TimeLeft}s`,
+        this.width / 2,
+        this.height / 2 - 16
+      );
+      ctx.fillText(
+        `Total Score: ${state.score}   |   Gear Used: ${state.level1EquipmentUsed}`,
+        this.width / 2,
+        this.height / 2 + 14
+      );
+
+      // Performance rating badge
+      ctx.fillStyle = CONFIG.COLORS.amber;
+      ctx.font = "800 22px system-ui, sans-serif";
+      ctx.fillText(`RATING: ${state.level1Rating}`, this.width / 2, this.height / 2 + 52);
+
+      // Level 2 unlock banner
+      ctx.fillStyle = "#4ade80";
+      ctx.font = "700 13px system-ui, sans-serif";
+      ctx.fillText(
+        "LEVEL 2 UNLOCKED: ABYSSAL FAULT",
+        this.width / 2,
+        this.height / 2 + 82
+      );
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "600 12px system-ui, sans-serif";
+      ctx.fillText(
+        "Press Enter, Space, or Click to enter Level 2",
+        this.width / 2,
+        this.height / 2 + 106
+      );
       ctx.restore();
     }
 

@@ -53,6 +53,12 @@
         gameOverReason: "",
         placementPreview: null,
         feedback: null, // { text, color, life, maxLife }
+        unlockedLevel2: false,
+        highestUnlockedPhase: 0,
+        level1Rescued: 0,
+        level1TimeLeft: 0,
+        level1EquipmentUsed: 0,
+        level1Rating: "B",
       };
 
       this._loop = this._loop.bind(this);
@@ -104,7 +110,10 @@
     handleCanvasClick() {
       if (this.state.mode === "menu" || this.state.mode === "victory") {
         this.startGame();
-      } else if (this.state.mode === "level_complete") {
+      } else if (
+        this.state.mode === "level_complete" ||
+        this.state.mode === "level1_complete"
+      ) {
         this._advanceLevel();
       } else if (this.state.mode === "game_over") {
         this.restartLevel();
@@ -178,7 +187,7 @@
         return;
       }
 
-      if (s.mode === "level_complete") {
+      if (s.mode === "level_complete" || s.mode === "level1_complete") {
         if (this.input.consume("start")) {
           this._advanceLevel();
         }
@@ -437,16 +446,44 @@
         }
       }
 
-      // Check level completion
+      // Check level / phase completion
       const allRescued = s.explorers.every((e) => e.state === "rescued");
       if (allRescued) {
         const bonus = Math.round(s.timeRemaining) * CONFIG.SCORE_TIME_BONUS_PER_SEC;
         s.lastTimeBonus = bonus;
         s.score += bonus;
         this.sound.levelComplete();
-        s.mode =
-          s.levelIndex + 1 < LEVELS.length ? "level_complete" : "victory";
+
+        const phaseCount = (CR.LEVEL1_PHASES || []).length;
+        const isLastLevel1Phase =
+          phaseCount > 0 && s.levelIndex === phaseCount - 1;
+
+        if (s.levelIndex < phaseCount) {
+          s.level1Rescued += s.explorers.length;
+          s.level1TimeLeft += Math.round(s.timeRemaining);
+        }
+
+        if (s.levelIndex + 1 > s.highestUnlockedPhase) {
+          s.highestUnlockedPhase = Math.min(LEVELS.length - 1, s.levelIndex + 1);
+        }
+
+        if (isLastLevel1Phase) {
+          s.unlockedLevel2 = true;
+          s.level1Rating = this._computeRating(s.score, s.level1TimeLeft, s.level1EquipmentUsed);
+          s.mode = "level1_complete";
+        } else {
+          s.mode =
+            s.levelIndex + 1 < LEVELS.length ? "level_complete" : "victory";
+        }
       }
+    }
+
+    _computeRating(score, timeLeft, equipmentUsed) {
+      const efficiency = score + timeLeft * 2 - equipmentUsed * 20;
+      if (efficiency >= 6500) return "S";
+      if (efficiency >= 4500) return "A";
+      if (efficiency >= 2500) return "B";
+      return "C";
     }
 
     _updateFlashlightDiscoveries() {
@@ -636,7 +673,8 @@
         p.inventory.kit -= 1;
         p.interactionTimer = 0.65;
         p.interactionKind = "treat";
-        s.score += CONFIG.SCORE_EXPLORER_TREATED;
+        s.score = Math.max(0, s.score + CONFIG.SCORE_EXPLORER_TREATED - CONFIG.PENALTY_EQUIPMENT_USE);
+        s.level1EquipmentUsed += 1;
         this.sound.firstAid();
         this._spawnBurst(target.explorer.centerX, target.explorer.centerY, 14, "#4ade80");
         this._showFeedback(`${target.explorer.name.toUpperCase()} STABILIZED - LEAD THEM TO EXIT`, "#4ade80");
@@ -659,9 +697,11 @@
       if (equipmentSlot === "rope") {
         s.level.ropes.push({ kind: "rope", x: preview.x, y: preview.y, h: preview.h });
         p.inventory.rope -= 1;
+        s.score = Math.max(0, s.score - CONFIG.PENALTY_EQUIPMENT_USE);
+        s.level1EquipmentUsed += 1;
         this.sound.pickup();
         this._spawnBurst(preview.x, preview.y, 10, "#c99b56");
-        this._showFeedback("ROPE DEPLOYED!", "#c99b56");
+        this._showFeedback(`ROPE DEPLOYED (-${CONFIG.PENALTY_EQUIPMENT_USE})`, "#c99b56");
       } else if (equipmentSlot === "ladder") {
         s.level.ropes.push({
           kind: "ladder",
@@ -672,10 +712,12 @@
           bottomY: preview.bottomY,
         });
         p.inventory.ladder -= 1;
+        s.score = Math.max(0, s.score - CONFIG.PENALTY_EQUIPMENT_USE);
+        s.level1EquipmentUsed += 1;
         p.interactionTimer = 0.4;
         this.sound.pickup();
         this._spawnBurst(preview.x, preview.y + 18, 10, "#e6c387");
-        this._showFeedback("LADDER PLACED!", "#e6c387");
+        this._showFeedback(`LADDER PLACED (-${CONFIG.PENALTY_EQUIPMENT_USE})`, "#e6c387");
       }
     }
 
