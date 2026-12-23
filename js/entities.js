@@ -35,14 +35,19 @@
   }
 
   class TrappedExplorer {
-    constructor(x, y, name) {
+    constructor(x, y, name, options = {}) {
       this.x = x;
       this.y = y;
       this.w = 22;
       this.h = 30;
       this.name = name || "Explorer";
-      this.state = "trapped"; // "trapped" | "following" | "rescued"
-      this.bobPhase = Math.random() * Math.PI * 2;
+      // "trapped" | "waiting" | "following" | "rescued"
+      this.state = options.state || "trapped";
+      this.shirtColor = options.shirtColor || "#fb7185";
+      this.facing = options.facing || -1;
+      this.bobPhase = options.bobPhase !== undefined ? options.bobPhase : Math.random() * Math.PI * 2;
+      this.animTime = 0;
+      this.alertRadius = options.alertRadius || 130;
     }
 
     get centerX() {
@@ -51,6 +56,21 @@
 
     get centerY() {
       return this.y + this.h / 2;
+    }
+
+    update(dt, player) {
+      this.animTime += dt;
+      if (!player || this.state === "rescued") return;
+
+      if (this.state === "trapped" || this.state === "waiting") {
+        const dx = player.centerX - this.centerX;
+        const dy = player.centerY - this.centerY;
+        const dist = Math.hypot(dx, dy);
+        this.facing = dx >= 0 ? 1 : -1;
+        this.state = dist <= this.alertRadius ? "waiting" : "trapped";
+      } else if (this.state === "following") {
+        this.facing = player.facing;
+      }
     }
   }
 

@@ -343,7 +343,9 @@
       for (const ex of s.explorers) {
         if (ex.state === "rescued") continue;
 
-        if (ex.state === "trapped" && rectsOverlap(p, ex)) {
+        ex.update(dt, p);
+
+        if ((ex.state === "trapped" || ex.state === "waiting") && rectsOverlap(p, ex)) {
           ex.state = "following";
           s.score += CONFIG.SCORE_EXPLORER_PICKUP;
           this.sound.pickup();

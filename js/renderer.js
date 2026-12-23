@@ -251,33 +251,73 @@
       ctx.save();
       for (const ex of explorers) {
         if (ex.state === "rescued") continue;
+        const isWaiting = ex.state === "waiting";
+        const isFollowing = ex.state === "following";
         const bob =
-          ex.state === "trapped" ? Math.sin(time * 3 + ex.bobPhase) * 2 : 0;
+          isFollowing ? 0 : Math.sin(time * (isWaiting ? 5 : 3) + ex.bobPhase) * 2;
+        const wave =
+          isWaiting
+            ? Math.sin(time * 12 + ex.bobPhase) * 5
+            : Math.sin(time * 4 + ex.bobPhase) * 2.5;
         const x = ex.x;
         const y = ex.y + bob;
-        const color =
-          ex.state === "following" ? COLORS.explorerFollowing : COLORS.explorer;
+        const bodyColor = isFollowing
+          ? COLORS.explorerFollowing
+          : isWaiting
+            ? "#fbbf24"
+            : ex.shirtColor || COLORS.explorer;
+
+        // Pulsing locator ring for trapped / waiting explorers
+        if (!isFollowing) {
+          const ringPulse = (time * (isWaiting ? 2.0 : 1.0) + ex.bobPhase) % 1;
+          ctx.strokeStyle = isWaiting
+            ? `rgba(251, 191, 36, ${0.7 * (1 - ringPulse)})`
+            : `rgba(251, 113, 133, ${0.55 * (1 - ringPulse)})`;
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.arc(ex.centerX, ex.centerY, 12 + ringPulse * 14, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+
+        // Raised waving arms
+        ctx.fillStyle = bodyColor;
+        ctx.fillRect(x, y + 8 - Math.max(0, wave), 4, 10);
+        ctx.fillRect(x + 18, y + 8 - Math.max(0, -wave), 4, 10);
 
         // Body
-        ctx.fillStyle = color;
+        ctx.fillStyle = bodyColor;
         ctx.fillRect(x + 3, y + 10, 16, 16);
-        // Helmet / head
+
+        // Safety harness stripe
+        ctx.fillStyle = "rgba(255, 255, 255, 0.35)";
+        ctx.fillRect(x + 3, y + 17, 16, 3);
+
+        // Head / helmet
         ctx.fillStyle = "#fde68a";
         ctx.beginPath();
         ctx.arc(x + 11, y + 7, 7, 0, Math.PI * 2);
         ctx.fill();
+        ctx.fillStyle = isFollowing ? "#166534" : "#9f1239";
+        ctx.fillRect(x + 6, y + 1, 10, 3);
+
         // Legs
         ctx.fillStyle = "#1e293b";
         ctx.fillRect(x + 4, y + 26, 6, 4);
         ctx.fillRect(x + 12, y + 26, 6, 4);
 
-        // Help beacon above trapped explorer
-        if (ex.state === "trapped") {
-          const pulse = 0.5 + 0.5 * Math.sin(time * 6 + ex.bobPhase);
+        // Status indicator above explorer
+        const pulse = 0.5 + 0.5 * Math.sin(time * (isWaiting ? 8 : 5) + ex.bobPhase);
+        ctx.font = "bold 9px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        if (isWaiting) {
+          ctx.fillStyle = `rgba(253, 224, 71, ${0.75 + pulse * 0.25})`;
+          ctx.fillText(`HERE! (${ex.name})`, x + 11, y - 8);
+        } else if (ex.state === "trapped") {
           ctx.fillStyle = `rgba(251, 113, 133, ${0.65 + pulse * 0.35})`;
-          ctx.font = "bold 10px system-ui, sans-serif";
-          ctx.textAlign = "center";
-          ctx.fillText("HELP!", x + 11, y - 6);
+          ctx.fillText("HELP!", x + 11, y - 7);
+        } else {
+          ctx.fillStyle = "rgba(74, 222, 128, 0.9)";
+          ctx.fillText(ex.name, x + 11, y - 6);
         }
       }
       ctx.restore();
