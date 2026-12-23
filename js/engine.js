@@ -59,8 +59,10 @@
         level1TimeLeft: 0,
         level1EquipmentUsed: 0,
         level1Rating: "B",
+        bestScore: 0,
       };
 
+      this._loadProgress();
       this._loop = this._loop.bind(this);
       this._loadLevel(0, true);
       this.state.mode = "menu";
@@ -524,6 +526,9 @@
         if (s.levelIndex + 1 > s.highestUnlockedPhase) {
           s.highestUnlockedPhase = Math.min(LEVELS.length - 1, s.levelIndex + 1);
         }
+        if (s.score > s.bestScore) {
+          s.bestScore = s.score;
+        }
 
         if (isLastLevel1Phase) {
           s.unlockedLevel2 = true;
@@ -533,7 +538,39 @@
           s.mode =
             s.levelIndex + 1 < LEVELS.length ? "level_complete" : "victory";
         }
+        this._saveProgress();
       }
+    }
+
+    _loadProgress() {
+      try {
+        const raw = localStorage.getItem("cave_rescue_g0997_progress");
+        if (!raw) return;
+        const data = JSON.parse(raw);
+        if (typeof data.highestUnlockedPhase === "number") {
+          this.state.highestUnlockedPhase = Math.max(
+            0,
+            Math.min(LEVELS.length - 1, data.highestUnlockedPhase)
+          );
+        }
+        this.state.unlockedLevel2 = Boolean(data.unlockedLevel2);
+        if (typeof data.bestScore === "number") {
+          this.state.bestScore = Math.max(0, data.bestScore);
+        }
+      } catch (_) {}
+    }
+
+    _saveProgress() {
+      try {
+        localStorage.setItem(
+          "cave_rescue_g0997_progress",
+          JSON.stringify({
+            highestUnlockedPhase: this.state.highestUnlockedPhase,
+            unlockedLevel2: this.state.unlockedLevel2,
+            bestScore: this.state.bestScore,
+          })
+        );
+      } catch (_) {}
     }
 
     _computeRating(score, timeLeft, equipmentUsed) {

@@ -857,6 +857,13 @@
       ctx.fillStyle = "#0b0e14";
       ctx.font = "800 16px system-ui, sans-serif";
       ctx.fillText("PRESS ENTER / CLICK", this.width / 2, 346);
+
+      if (state.bestScore > 0 || state.unlockedLevel2) {
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "600 12px system-ui, sans-serif";
+        const badge = state.unlockedLevel2 ? "  •  LEVEL 2 UNLOCKED" : "";
+        ctx.fillText(`BEST SCORE: ${state.bestScore}${badge}`, this.width / 2, 386);
+      }
       ctx.restore();
     }
 
