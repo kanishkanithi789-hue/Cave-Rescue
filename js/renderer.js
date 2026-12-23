@@ -10,41 +10,27 @@
       this.ctx = canvas.getContext("2d");
       this.width = CONFIG.CANVAS_WIDTH;
       this.height = CONFIG.CANVAS_HEIGHT;
+      this.env = new CR.EnvironmentRenderer(this.width, this.height);
 
       // Offscreen lighting layer for smooth darkness + flashlight/flare cutout
       this.lightCanvas = document.createElement("canvas");
       this.lightCanvas.width = this.width;
       this.lightCanvas.height = this.height;
       this.lightCtx = this.lightCanvas.getContext("2d");
-
-      // Ambient background crystals/stalactites generated once
-      this.bgColumns = [
-        { x: 95, w: 34, h: 140 },
-        { x: 240, w: 48, h: 190 },
-        { x: 420, w: 38, h: 120 },
-        { x: 580, w: 54, h: 200 },
-        { x: 720, w: 32, h: 150 },
-      ];
     }
 
     render(state) {
       const ctx = this.ctx;
       const { COLORS } = CONFIG;
 
-      // 1. Background cave gradient
-      const bgGrad = ctx.createLinearGradient(0, 0, 0, this.height);
-      bgGrad.addColorStop(0, COLORS.bgTop);
-      bgGrad.addColorStop(1, COLORS.bgBottom);
-      ctx.fillStyle = bgGrad;
-      ctx.fillRect(0, 0, this.width, this.height);
-
-      this._drawBackgroundDepth(ctx, state.time);
+      // 1. Background cave environment
+      this.env.drawBackground(ctx, state.level, state.time);
 
       if (state.level) {
-        this._drawExtractionZone(ctx, state.level.extraction, state.time);
-        this._drawRopes(ctx, state.level.ropes);
-        this._drawPlatforms(ctx, state.level.platforms);
-        this._drawHazards(ctx, state.hazards, state.time);
+        this.env.drawExtractionZone(ctx, state.level.extraction, state.time);
+        this.env.drawRopes(ctx, state.level.ropes);
+        this.env.drawPlatforms(ctx, state.level.platforms, state.level);
+        this.env.drawHazards(ctx, state.hazards, state.time);
         this._drawEquipment(ctx, state.equipment, state.time);
         this._drawExplorers(ctx, state.explorers, state.time);
         this._drawFlares(ctx, state.flares, state.time);
