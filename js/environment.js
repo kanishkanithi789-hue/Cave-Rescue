@@ -498,6 +498,15 @@
           else ctx.lineTo(x, wy);
         }
         ctx.stroke();
+
+        // Subtle danger warning indicator along water surface
+        const warnPulse = 0.45 + 0.4 * Math.sin(time * 5);
+        ctx.fillStyle = `rgba(251, 191, 36, ${warnPulse})`;
+        ctx.font = "bold 9px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        for (let x = w.x + 90; x < w.x + w.w - 40; x += 180) {
+          ctx.fillText("⚠ HAZARD", x, w.y + 14);
+        }
       }
       ctx.restore();
     }
@@ -534,6 +543,25 @@
         } else if (h.type === "falling_rock") {
           const shakeX = h.state === "shaking" ? Math.sin(time * 55) * 2.5 : 0;
           const rx = h.x + shakeX;
+
+          // Telegraph warning line & marker before the rock falls
+          if (h.state === "shaking") {
+            ctx.save();
+            ctx.strokeStyle = "rgba(239, 68, 68, 0.55)";
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.moveTo(h.x + h.w / 2, h.y + h.h);
+            ctx.lineTo(h.x + h.w / 2, this.height - 24);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = "#fca5a5";
+            ctx.font = "bold 11px system-ui, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("!", h.x + h.w / 2, h.y + h.h + 14);
+            ctx.restore();
+          }
+
           ctx.fillStyle = h.state === "shaking" ? "#fca5a5" : COLORS.hazardRock;
           ctx.beginPath();
           ctx.moveTo(rx + h.w * 0.15, h.y);
